@@ -1,0 +1,143 @@
+namespace sinter_ui
+
+fn fmt_f32_1(v: f32) -> str {
+    let neg = v < 0.0
+    let a = if neg { -v } else { v }
+    let scaled = (a.to_f64() * 10.0 + 0.5).to_u64()
+    let whole = scaled / 10u64
+    let frac = scaled % 10u64
+    if neg {
+        "-${whole}.${frac}"
+    } else {
+        "${whole}.${frac}"
+    }
+}
+
+fn svg_rgb(c: ui.Color) -> str {
+    let r = (c.r * 255.0 + 0.5).to_u64()
+    let g = (c.g * 255.0 + 0.5).to_u64()
+    let b = (c.b * 255.0 + 0.5).to_u64()
+    "rgb(${r},${g},${b})"
+}
+
+fn push_knob_svg(
+    mut b: std.bytes.Bytes,
+    cx: f32,
+    cy: f32,
+    size: f32,
+    norm: f32,
+    label: str,
+    readout: str,
+    theme: HardwareTheme,
+) {
+    let t = if norm < 0.0 { 0.0 } else if norm > 1.0 { 1.0 } else { norm }
+    let track_r = size * 0.42
+    let cap_r = size * 0.31
+    let start = KNOB_START_RAD
+    let end = KNOB_START_RAD + KNOB_SWEEP_RAD
+    let cur = start + t * KNOB_SWEEP_RAD
+
+    let sx = cx + std.f32.cos(start) * track_r
+    let sy = cy + std.f32.sin(start) * track_r
+    let ex = cx + std.f32.cos(end) * track_r
+    let ey = cy + std.f32.sin(end) * track_r
+    let vx = cx + std.f32.cos(cur) * track_r
+    let vy = cy + std.f32.sin(cur) * track_r
+    let large_val = if t * KNOB_SWEEP_RAD > 3.1415926 { "1" } else { "0" }
+
+    // Background 270-deg arc.
+    b.push_str("<path d=\"M ${fmt_f32_1(sx)} ${fmt_f32_1(sy)} A ${fmt_f32_1(track_r)} ${fmt_f32_1(track_r)} 0 1 1 ${fmt_f32_1(ex)} ${fmt_f32_1(ey)}\" fill=\"none\" stroke=\"${svg_rgb(theme.track_bg)}\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n")
+
+    // Active value arc.
+    if t > 0.01 {
+        b.push_str("<path d=\"M ${fmt_f32_1(sx)} ${fmt_f32_1(sy)} A ${fmt_f32_1(track_r)} ${fmt_f32_1(track_r)} 0 ${large_val} 1 ${fmt_f32_1(vx)} ${fmt_f32_1(vy)}\" fill=\"none\" stroke=\"${svg_rgb(theme.accent)}\" stroke-width=\"4\" stroke-linecap=\"round\"/>\n")
+    }
+
+    // Cap shadow + body + rim.
+    b.push_str("<circle cx=\"${fmt_f32_1(cx + 2.0)}\" cy=\"${fmt_f32_1(cy + 3.0)}\" r=\"${fmt_f32_1(cap_r)}\" fill=\"rgba(0,0,0,0.45)\"/>\n")
+    b.push_str("<circle cx=\"${fmt_f32_1(cx)}\" cy=\"${fmt_f32_1(cy)}\" r=\"${fmt_f32_1(cap_r)}\" fill=\"${svg_rgb(theme.cap_body)}\" stroke=\"${svg_rgb(theme.cap_rim)}\" stroke-width=\"2\"/>\n")
+
+    // Pointer indicator.
+    let p0x = cx + std.f32.cos(cur) * (cap_r * 0.25)
+    let p0y = cy + std.f32.sin(cur) * (cap_r * 0.25)
+    let p1x = cx + std.f32.cos(cur) * (cap_r * 0.88)
+    let p1y = cy + std.f32.sin(cur) * (cap_r * 0.88)
+    b.push_str("<line x1=\"${fmt_f32_1(p0x)}\" y1=\"${fmt_f32_1(p0y)}\" x2=\"${fmt_f32_1(p1x)}\" y2=\"${fmt_f32_1(p1y)}\" stroke=\"${svg_rgb(theme.text_primary)}\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>\n")
+
+    // Silkscreen label + readout.
+    b.push_str("<text x=\"${fmt_f32_1(cx)}\" y=\"${fmt_f32_1(cy + size * 0.62)}\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"11\" font-weight=\"bold\" fill=\"${svg_rgb(theme.text_muted)}\">${label}</text>\n")
+    b.push_str("<text x=\"${fmt_f32_1(cx)}\" y=\"${fmt_f32_1(cy + size * 0.80)}\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"10\" fill=\"${svg_rgb(theme.text_primary)}\">${readout}</text>\n")
+}
+
+fn push_fader_svg(mut b: std.bytes.Bytes, cx: f32, top_y: f32, h: f32, norm: f32, label: str, theme: HardwareTheme) {
+    let t = if norm < 0.0 { 0.0 } else if norm > 1.0 { 1.0 } else { norm }
+    let bot_y = top_y + h
+    let ty = bot_y - t * h
+    b.push_str("<line x1=\"${fmt_f32_1(cx)}\" y1=\"${fmt_f32_1(top_y)}\" x2=\"${fmt_f32_1(cx)}\" y2=\"${fmt_f32_1(bot_y)}\" stroke=\"${svg_rgb(theme.track_bg)}\" stroke-width=\"6\" stroke-linecap=\"round\"/>\n")
+    b.push_str("<line x1=\"${fmt_f32_1(cx)}\" y1=\"${fmt_f32_1(bot_y)}\" x2=\"${fmt_f32_1(cx)}\" y2=\"${fmt_f32_1(ty)}\" stroke=\"${svg_rgb(theme.accent)}\" stroke-width=\"3.5\" stroke-linecap=\"round\"/>\n")
+    b.push_str("<rect x=\"${fmt_f32_1(cx - 14.0)}\" y=\"${fmt_f32_1(ty - 7.0)}\" width=\"28\" height=\"14\" rx=\"3\" fill=\"${svg_rgb(theme.cap_body)}\" stroke=\"${svg_rgb(theme.cap_rim)}\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<line x1=\"${fmt_f32_1(cx - 10.0)}\" y1=\"${fmt_f32_1(ty)}\" x2=\"${fmt_f32_1(cx + 10.0)}\" y2=\"${fmt_f32_1(ty)}\" stroke=\"${svg_rgb(theme.text_primary)}\" stroke-width=\"2\"/>\n")
+    b.push_str("<text x=\"${fmt_f32_1(cx)}\" y=\"${fmt_f32_1(bot_y + 20.0)}\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"11\" font-weight=\"bold\" fill=\"${svg_rgb(theme.text_muted)}\">${label}</text>\n")
+}
+
+fn push_vu_svg(mut b: std.bytes.Bytes, x: f32, top_y: f32, h: f32, vu: VuBallistics, label: str, theme: HardwareTheme) {
+    let segs: u64 = 12
+    let step_h = h / segs.to_f32()
+    for i in 0..segs {
+        let frac = (i + 1).to_f32() / segs.to_f32()
+        let y = top_y + h - (i.to_f32() + 1.0) * step_h + 1.5
+        let lit = vu.level >= frac * 0.92
+        let pk = vu.peak_hold >= frac - 0.08 && vu.peak_hold <= frac + 0.08
+        let col = if !lit && !pk {
+            theme.track_bg
+        } else if frac > 0.85 {
+            theme.meter_red
+        } else if frac > 0.65 {
+            theme.meter_amber
+        } else {
+            theme.meter_green
+        }
+        b.push_str("<rect x=\"${fmt_f32_1(x)}\" y=\"${fmt_f32_1(y)}\" width=\"16\" height=\"${fmt_f32_1(step_h - 3.0)}\" rx=\"2\" fill=\"${svg_rgb(col)}\"/>\n")
+    }
+    b.push_str("<text x=\"${fmt_f32_1(x + 8.0)}\" y=\"${fmt_f32_1(top_y + h + 20.0)}\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"11\" font-weight=\"bold\" fill=\"${svg_rgb(theme.text_muted)}\">${label}</text>\n")
+}
+
+/// Renders a complete HelloSynth hardware panel to standalone vector SVG directly from Blood.
+pub fn render_hello_panel_svg(
+    title: str,
+    cutoff: f32,
+    reso: f32,
+    attack: f32,
+    release: f32,
+    level: f32,
+    gate_on: bool,
+    vu: VuBallistics,
+    theme: HardwareTheme,
+) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"640\" height=\"240\" viewBox=\"0 0 640 240\">\n")
+    b.push_str("<rect x=\"0\" y=\"0\" width=\"640\" height=\"240\" rx=\"14\" fill=\"${svg_rgb(theme.chassis)}\" stroke=\"${svg_rgb(theme.border)}\" stroke-width=\"2\"/>\n")
+
+    // Header bar + Gate LED.
+    let led_col = if gate_on { theme.led_on } else { theme.led_off }
+    b.push_str("<circle cx=\"30\" cy=\"30\" r=\"6\" fill=\"${svg_rgb(led_col)}\" stroke=\"${svg_rgb(theme.border)}\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"46\" y=\"34\" font-family=\"monospace\" font-size=\"13\" font-weight=\"bold\" letter-spacing=\"1\" fill=\"${svg_rgb(theme.text_primary)}\">${title}</text>\n")
+    b.push_str("<text x=\"616\" y=\"34\" text-anchor=\"end\" font-family=\"monospace\" font-size=\"11\" fill=\"${svg_rgb(theme.accent)}\">100% BLOOD SDK</text>\n")
+
+    // Inner hardware deck surface.
+    b.push_str("<rect x=\"20\" y=\"52\" width=\"600\" height=\"168\" rx=\"10\" fill=\"${svg_rgb(theme.surface)}\" stroke=\"${svg_rgb(theme.border)}\" stroke-width=\"1.5\"/>\n")
+
+    // 4 Knobs.
+    push_knob_svg(mut b, 92.0, 124.0, 74.0, cutoff, "CUTOFF", "1800 Hz", theme)
+    push_knob_svg(mut b, 198.0, 124.0, 74.0, reso, "RESO", "28%", theme)
+    push_knob_svg(mut b, 304.0, 124.0, 74.0, attack, "ATTACK", "15 ms", theme)
+    push_knob_svg(mut b, 410.0, 124.0, 74.0, release, "RELEASE", "220 ms", theme)
+
+    // Divider + Fader + VU Meter.
+    b.push_str("<line x1=\"472\" y1=\"72\" x2=\"472\" y2=\"200\" stroke=\"${svg_rgb(theme.border)}\" stroke-width=\"1\"/>\n")
+    push_fader_svg(mut b, 514.0, 78.0, 104.0, level, "LEVEL", theme)
+    push_vu_svg(mut b, 566.0, 78.0, 104.0, vu, "OUT", theme)
+
+    b.push_str("</svg>\n")
+    try { b.to_str()? } catch { std.Malformed { .. } => "" }
+}

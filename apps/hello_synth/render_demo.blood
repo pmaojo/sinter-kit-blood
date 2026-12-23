@@ -1,0 +1,38 @@
+namespace hello_synth
+
+/// Renders both built-in hardware themes (`studio_dark` and `classic_synth`) directly from
+/// Blood into SVG files using the `std.sys.Fs` effect.
+pub fn export_demo_svgs() -> u8 needs { std.sys.Fs } {
+    let vu = sinter_ui.VuBallistics.new()
+    let _ = vu.step(0.84, 0.05)
+
+    let dark_svg = sinter_ui.render_hello_panel_svg(
+        "SINTER KIT // HELLO SYNTH (studio_dark)",
+        0.62,
+        0.28,
+        0.12,
+        0.30,
+        0.76,
+        true,
+        vu,
+        sinter_ui.HardwareTheme.studio_dark(),
+    )
+    let classic_svg = sinter_ui.render_hello_panel_svg(
+        "SINTER KIT // HELLO SYNTH (classic_synth)",
+        0.74,
+        0.55,
+        0.08,
+        0.42,
+        0.82,
+        true,
+        vu,
+        sinter_ui.HardwareTheme.classic_synth(),
+    )
+    let ok1 = try std.sys.write_text("hello_synth_dark.svg", dark_svg)
+    let ok2 = try std.sys.write_text("hello_synth_classic.svg", classic_svg)
+    if ok1.is_ok() && ok2.is_ok() {
+        0u8
+    } else {
+        1u8
+    }
+}

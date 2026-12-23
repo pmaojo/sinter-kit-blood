@@ -2,7 +2,7 @@
 Package {
     name: "hello_synth"
     entry: "hello_synth.main"
-    caps: [.Fs]
+    caps: [.Fs, .Env]
     deps: [
         Dep { name: "sinter_protocol" },
         Dep { name: "sinter_synth", caps: [.Fs] },
