@@ -455,27 +455,187 @@
       const rev = ctx.createConvolver(); rev.buffer = makeIR(ctx);
       revWet = ctx.createGain(); revBus.connect(rev).connect(revWet).connect(sumBus);
 
-      // Master Insert Glitch FX (sumBus -> glitchDry / glitchWet -> postGlitch -> comp -> limiter)
-      const postGlitch = ctx.createGain();
-      glitchBus = ctx.createGain(); glitchBus.gain.value = 1; // dry/bypass gain when no pad held
-      glModGain = ctx.createGain(); glModGain.gain.value = 1;
-      glGateGain = ctx.createGain(); glGateGain.gain.value = 1;
-      glDist = ctx.createWaveShaper(); glDist.curve = makeDist(0.0);
-      glFilter = ctx.createBiquadFilter(); glFilter.type = 'allpass'; glFilter.frequency.value = 1000;
-      glDelay = ctx.createDelay(1.5); glDelayFb = ctx.createGain(); glDelayFb.gain.value = 0;
-      glDelay.connect(glDelayFb).connect(glDelay);
-      glitchGain = ctx.createGain(); glitchGain.gain.value = 0;
-      sumBus.connect(glitchBus).connect(postGlitch);
-      sumBus.connect(glModGain).connect(glGateGain).connect(glDist).connect(glFilter);
-      glFilter.connect(glitchGain);
-      glFilter.connect(glDelay).connect(glitchGain);
-      glitchGain.connect(postGlitch);
+      // Real sample-accurate Master Insert Glitch FX (matches rackai-effects/src/glitch.rs & pkg/sinter_dsp/glitch_fx.blood)
+      const gCap = 131072;
+      const gBufL = new Float32Array(gCap), gBufR = new Float32Array(gCap);
+      const dBufL = new Float32Array(65536), dBufR = new Float32Array(65536);
+      const glState = {
+        wPos: 0, sliceStart: 0, sliceLen: 6000, sliceCur: 0,
+        tapePos: 0, tapeSpd: 1, prevTimeOn: false,
+        modPhase: 0, beatNow: 0,
+        lofiCount: 0, lofiL: 0, lofiR: 0,
+        gaterStep: 0, gaterGain: 1,
+        svfLowL: 0, svfBandL: 0, svfLowR: 0, svfBandR: 0, sweepP: 0, lastSwP: -1, cg: 0, cd: 2, ca1: 1,
+        dPos: 0,
+      };
+      const glitchProc = ctx.createScriptProcessor(512, 2, 2);
+      glitchProc.onaudioprocess = (ev) => {
+        const inL = ev.inputBuffer.getChannelData(0);
+        const inR = ev.inputBuffer.getChannelData(1);
+        const outL = ev.outputBuffer.getChannelData(0);
+        const outR = ev.outputBuffer.getChannelData(1);
+        const sr = ctx.sampleRate;
+        const h = state.glitch.held;
+        const anyOn = h.size > 0;
+        const spBeat = sr * (60 / state.bpm);
+        const divSamples = Math.max(256, Math.min(gCap - 2, Math.round(spBeat * state.glitch.div)));
+        const hasTape = h.has('tapestop');
+        const hasRetrig = h.has('retrigger');
+        const hasRev = h.has('reverser');
+        const hasStretch = h.has('stretcher');
+        const hasShuf = h.has('shuffler');
+        const timeOn = hasTape || hasRetrig || hasRev || hasStretch || hasShuf;
+        const hasMod = h.has('mod');
+        const hasLofi = h.has('lofi');
+        const hasDist = h.has('dist');
+        const hasGater = h.has('gater');
+        const hasLp = h.has('lpsweep');
+        const hasHp = h.has('hpsweep');
+        const hasDly = h.has('delay');
+
+        if (timeOn && !glState.prevTimeOn) {
+          glState.sliceLen = divSamples;
+          glState.sliceStart = (glState.wPos + gCap - divSamples) % gCap;
+          glState.sliceCur = 0;
+          glState.tapePos = glState.wPos;
+          glState.tapeSpd = 1.0;
+        }
+        if (!hasLp && !hasHp) glState.sweepP = 0;
+        glState.prevTimeOn = timeOn;
+
+        // Precompute block-rate constants (no powf per sample)
+        const levels = Math.pow(2, Math.max(2, Math.min(16, state.glitch.bits)) - 1);
+        const driveGain = 1 + state.glitch.drive * 14;
+        const tapeDec = 1 / Math.max(64, (state.glitch.tapeMs * 0.001) * sr);
+        const lofiHold = Math.max(1, Math.round(1 + (1 - (state.glitch.bits - 2) / 14) * 14));
+        const mix = state.glitch.mix;
+        const gMask = [1, 0, 1, 0, 1, 1, 0, 0];
+
+        for (let i = 0; i < inL.length; i++) {
+          const dryL = inL[i], dryR = inR[i];
+          gBufL[glState.wPos] = dryL;
+          gBufR[glState.wPos] = dryR;
+          glState.wPos = (glState.wPos + 1) % gCap;
+
+          if (!anyOn) {
+            outL[i] = dryL;
+            outR[i] = dryR;
+            glState.beatNow = (glState.beatNow + 1) % Math.max(1, Math.round(spBeat));
+            continue;
+          }
+
+          let l = dryL, r = dryR;
+
+          // 1. Real time-domain capture-ring effects
+          if (hasTape) {
+            glState.tapeSpd = Math.max(0, glState.tapeSpd - tapeDec);
+            glState.tapePos = (glState.tapePos + glState.tapeSpd) % gCap;
+            const i0 = Math.floor(glState.tapePos) % gCap;
+            const i1 = (i0 + 1) % gCap;
+            const frac = glState.tapePos - Math.floor(glState.tapePos);
+            l = (gBufL[i0] * (1 - frac) + gBufL[i1] * frac) * glState.tapeSpd;
+            r = (gBufR[i0] * (1 - frac) + gBufR[i1] * frac) * glState.tapeSpd;
+          } else if (hasRetrig) {
+            const p = (glState.sliceStart + (glState.sliceCur % glState.sliceLen)) % gCap;
+            glState.sliceCur++;
+            l = gBufL[p]; r = gBufR[p];
+          } else if (hasRev) {
+            const off = glState.sliceLen - 1 - (glState.sliceCur % glState.sliceLen);
+            const p = (glState.sliceStart + off) % gCap;
+            glState.sliceCur++;
+            l = gBufL[p]; r = gBufR[p];
+          } else if (hasStretch) {
+            const p = (glState.sliceStart + (Math.floor(glState.sliceCur * 0.5) % glState.sliceLen)) % gCap;
+            glState.sliceCur++;
+            l = gBufL[p]; r = gBufR[p];
+          } else if (hasShuf) {
+            const seg = Math.max(1, Math.floor(glState.sliceLen / 4));
+            const sIdx = Math.floor(glState.sliceCur / seg) & 3;
+            const perm = sIdx === 0 ? 2 : (sIdx === 1 ? 0 : (sIdx === 2 ? 3 : 1));
+            const p = (glState.sliceStart + perm * seg + (glState.sliceCur % seg)) % gCap;
+            glState.sliceCur++;
+            l = gBufL[p]; r = gBufR[p];
+          }
+
+          // 2. Real audio-rate Ring Modulator with triangular beat sweep
+          if (hasMod) {
+            const bp = glState.beatNow / Math.max(1, spBeat);
+            const tri = 1 - Math.abs(2 * bp - 1);
+            const freq = state.glitch.modHz * (1 + 2.5 * tri);
+            glState.modPhase = (glState.modPhase + freq / sr) % 1;
+            const car = Math.sin(glState.modPhase * Math.PI * 2);
+            l *= car; r *= car;
+          }
+
+          // 3. Real Lofi bitcrusher + sample-rate decimation hold
+          if (hasLofi) {
+            if (glState.lofiCount === 0) {
+              glState.lofiL = Math.round(l * levels) / levels;
+              glState.lofiR = Math.round(r * levels) / levels;
+            }
+            glState.lofiCount = (glState.lofiCount + 1) % lofiHold;
+            l = glState.lofiL; r = glState.lofiR;
+          }
+
+          // 4. Real Distortion saturation
+          if (hasDist) {
+            l = Math.tanh(l * driveGain) * 0.85;
+            r = Math.tanh(r * driveGain) * 0.85;
+          }
+
+          // 5. Sample-accurate 8-step Gater
+          if (hasGater) {
+            const stepLen = Math.max(1, Math.floor(divSamples * 0.5));
+            const gStep = Math.floor(glState.beatNow / stepLen) & 7;
+            const target = gMask[gStep];
+            glState.gaterGain += (target - glState.gaterGain) * (target > glState.gaterGain ? 0.12 : 0.04);
+            l *= glState.gaterGain; r *= glState.gaterGain;
+          }
+
+          // 6. Real TPT State-Variable Sweep Filter (cached coeffs)
+          if (hasLp || hasHp) {
+            glState.sweepP = Math.min(1, glState.sweepP + 1 / (divSamples * 3.5));
+            if (Math.abs(glState.sweepP - glState.lastSwP) > 0.008) {
+              const from = hasHp ? 60 : 14000, to = hasHp ? 5200 : 180;
+              const cut = Math.min(sr * 0.44, from * Math.pow(to / from, glState.sweepP));
+              glState.cg = Math.tan(Math.PI * cut / sr);
+              glState.cd = 2 - 1.85 * 0.72;
+              glState.ca1 = 1 / (1 + glState.cg * (glState.cg + glState.cd));
+              glState.lastSwP = glState.sweepP;
+            }
+            const g = glState.cg, d = glState.cd, a1 = glState.ca1;
+            const hiL = (l - (d + g) * glState.svfBandL - glState.svfLowL) * a1;
+            const bdL = g * hiL + glState.svfBandL; const loL = g * bdL + glState.svfLowL;
+            glState.svfBandL = g * hiL + bdL; glState.svfLowL = g * bdL + loL;
+            const hiR = (r - (d + g) * glState.svfBandR - glState.svfLowR) * a1;
+            const bdR = g * hiR + glState.svfBandR; const loR = g * bdR + glState.svfLowR;
+            glState.svfBandR = g * hiR + bdR; glState.svfLowR = g * bdR + loR;
+            l = hasHp ? hiL : loL; r = hasHp ? hiR : loR;
+          }
+
+          // 7. Real synced stereo feedback delay
+          if (hasDly) {
+            const dLen = Math.min(65535, Math.max(128, divSamples));
+            const rPos = (glState.dPos + 65536 - dLen) % 65536;
+            const dl = dBufL[rPos], dr = dBufR[rPos];
+            const fb = state.glitch.delayFb;
+            dBufL[glState.dPos] = l + dr * fb;
+            dBufR[glState.dPos] = r + dl * fb;
+            glState.dPos = (glState.dPos + 1) % 65536;
+            l = l * 0.65 + dl * 0.75; r = r * 0.65 + dr * 0.75;
+          }
+
+          glState.beatNow = (glState.beatNow + 1) % Math.max(1, Math.round(spBeat));
+          outL[i] = dryL + (l - dryL) * mix;
+          outR[i] = dryR + (r - dryR) * mix;
+        }
+      };
 
       // Master Comp -> Limiter -> Output
       comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4;
       limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -1.5; limiter.knee.value = 0; limiter.ratio.value = 20;
       masterGain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 256;
-      postGlitch.connect(comp).connect(limiter).connect(masterGain).connect(analyser).connect(ctx.destination);
+      sumBus.connect(glitchProc).connect(comp).connect(limiter).connect(masterGain).connect(analyser).connect(ctx.destination);
       syncFx();
     }
 
@@ -500,20 +660,6 @@
       comp.ratio.setTargetAtTime(state.fx.comp ? 4 : 1, t, 0.02);
       limiter.ratio.setTargetAtTime(state.fx.limiter ? 20 : 1, t, 0.02);
       masterGain.gain.setTargetAtTime(state.masterVol, t, 0.02);
-
-      // Update live Master Insert Glitch FX state (dry/wet crossfade)
-      const h = state.glitch.held;
-      const active = h.size > 0;
-      glitchBus.gain.setTargetAtTime(active ? (1 - state.glitch.mix) : 1.0, t, 0.01);
-      glitchGain.gain.setTargetAtTime(active ? state.glitch.mix : 0.0, t, 0.01);
-      glDist.curve = makeDist(h.has('dist') || h.has('lofi') ? state.glitch.drive : 0.0);
-      glDelay.delayTime.setTargetAtTime(Math.max(0.02, bs * state.glitch.div), t, 0.01);
-      glDelayFb.gain.setTargetAtTime((h.has('retrigger') || h.has('delay') || h.has('shuffler') || h.has('reverser') || h.has('stretcher')) ? state.glitch.delayFb : 0.0, t, 0.015);
-      if (h.has('lpsweep')) { glFilter.type = 'lowpass'; glFilter.Q.value = 6; glFilter.frequency.setTargetAtTime(320, t, 0.14); }
-      else if (h.has('hpsweep')) { glFilter.type = 'highpass'; glFilter.Q.value = 5; glFilter.frequency.setTargetAtTime(2200, t, 0.14); }
-      else if (h.has('lofi')) { glFilter.type = 'lowpass'; glFilter.Q.value = 1; glFilter.frequency.setTargetAtTime(700 + state.glitch.bits * 180, t, 0.02); }
-      else { glFilter.type = 'allpass'; glFilter.frequency.setTargetAtTime(1000, t, 0.02); }
-      if (h.has('tapestop')) { glFilter.type = 'lowpass'; glFilter.frequency.setTargetAtTime(160, t, state.glitch.tapeMs / 3000); }
     }
 
     function trig303(idx, s, time, sd) {
