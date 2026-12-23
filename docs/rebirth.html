@@ -123,6 +123,15 @@
     .pcf-fill { width: 100%; background: #f5a623; }
     .meter-box { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; border: 1px solid #363b44; background: #101216; }
     .hint { font-size: 10px; color: #8e96a4; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 2px 4px; }
+    .unit.collapsed > :not(.unit-head) { display: none !important; }
+    .unit.collapsed .unit-head { border-bottom: 0; padding-bottom: 0; }
+    .collapse-btn { width: 20px; height: 20px; padding: 0; font-size: 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
+    .needle-vu { border-radius: 4px; border: 1px solid #6b5836; background: #f3e6c4; display: block; box-shadow: inset 0 2px 6px rgba(0,0,0,0.45); }
+    .xy-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    .xy-pad { border-radius: 6px; border: 1px solid #484f5c; background: #101216; cursor: crosshair; touch-action: none; display: block; }
+    .mini-keys { display: flex; gap: 2px; align-items: flex-end; }
+    .mkey { width: 20px; height: 26px; padding: 0; font-size: 8px; border-radius: 2px 2px 4px 4px; background: #e8ecf2; color: #1a1e24; border: 1px solid #30343c; }
+    .mkey.blk { width: 15px; height: 18px; background: #181a1f; color: #e8ecf2; margin: 0 -4px 8px -4px; z-index: 2; }
   </style>
 </head>
 <body>
@@ -141,6 +150,8 @@
           <button id="modePatBtn" class="on">PAT</button>
           <button id="modeSongBtn">SONG</button>
           <button id="dubPresetBtn" style="border-color:#2ae0c6;color:#2ae0c6;">DUB 140</button>
+          <button id="expAllBtn" title="Expandir todos los aparatos">ALL ▾</button>
+          <button id="colAllBtn" title="Colapsar todos los aparatos">ALL ▸</button>
           <button id="playBtn" class="on">▶ PLAY</button>
           <button id="stopBtn">■ STOP</button>
           <span id="bpmLcd" class="lcd">132.0</span>
@@ -158,7 +169,8 @@
           <button id="importBtn">IMP</button>
         </div>
         <div class="meter-box">
-          <canvas id="scopeCanvas" width="150" height="44" style="display:block;border-radius:3px;"></canvas>
+          <canvas id="needleVu" class="needle-vu" width="84" height="48"></canvas>
+          <canvas id="scopeCanvas" width="120" height="48" style="display:block;border-radius:3px;"></canvas>
           <canvas id="vuL" width="14" height="48"></canvas>
           <canvas id="vuR" width="14" height="48"></canvas>
         </div>
@@ -213,7 +225,11 @@
       </div>
       <div class="deck">
         <div class="knobs" id="fxKnobs"></div>
-        <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:4px;">
+        <div class="xy-wrap">
+          <canvas id="xyPad" class="xy-pad" width="76" height="58"></canvas>
+          <span class="lbl" style="color:#a8b0bc;">XY CUT×Q</span>
+        </div>
+        <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:4px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span class="lbl" style="color:#a8b0bc;">PCF // 16-STEP PATTERN CONTROLLED FILTER</span>
             <select id="pcfMode"><option value="lowpass">LP</option><option value="bandpass">BP</option><option value="highpass">HP</option></select>
@@ -945,7 +961,106 @@
       highlight(state.playing ? state.step : -1);
     }
 
-    // ---------- Scope + VU ----------
+    // ---------- Analog Needle VU, XY Pad, Collapsible Units & Scope ----------
+    const needleVu = document.getElementById('needleVu');
+    function drawNeedleVu(cv, level) {
+      const c = cv.getContext('2d'), w = cv.width, h = cv.height;
+      const cx = w * 0.5, cy = h * 0.94, r = Math.min(h * 0.74, w * 0.44);
+      const start = -Math.PI / 2 - 0.85, redStart = -Math.PI / 2 + 0.34, end = -Math.PI / 2 + 0.85;
+      c.clearRect(0, 0, w, h);
+      // Warm backlit face gradient
+      const bg = c.createRadialGradient(cx, cy - r * 0.6, 4, cx, cy - r * 0.4, r * 1.3);
+      bg.addColorStop(0, '#fff7dc'); bg.addColorStop(1, '#e0cca0');
+      c.fillStyle = bg; c.fillRect(0, 0, w, h);
+      // Scale arc (-20..0 dB) + red overload zone (0..+3 dB)
+      c.lineCap = 'round'; c.lineWidth = 1.6; c.strokeStyle = '#3a3428';
+      c.beginPath(); c.arc(cx, cy, r, start, redStart); c.stroke();
+      c.lineWidth = 2.6; c.strokeStyle = '#cc2a24';
+      c.beginPath(); c.arc(cx, cy, r, redStart, end); c.stroke();
+      for (let i = 0; i <= 8; i++) {
+        const f = i / 8, a = start + f * (end - start);
+        const inn = r * 0.83, out = (i === 6 || i === 8) ? r * 1.04 : r;
+        c.lineWidth = 1.1; c.strokeStyle = f >= 0.7 ? '#cc2a24' : '#2e2a22';
+        c.beginPath(); c.moveTo(cx + Math.cos(a) * inn, cy + Math.sin(a) * inn); c.lineTo(cx + Math.cos(a) * out, cy + Math.sin(a) * out); c.stroke();
+      }
+      c.fillStyle = '#3a3428'; c.font = 'bold 8px monospace'; c.textAlign = 'center';
+      c.fillText('VU', cx, cy - r * 0.36);
+      // Pivoting physical needle
+      const clamped = Math.max(0, Math.min(1, level));
+      const na = start + clamped * (end - start);
+      c.lineWidth = 1.6; c.strokeStyle = '#181410';
+      c.beginPath(); c.moveTo(cx + Math.cos(na) * 4, cy + Math.sin(na) * 4); c.lineTo(cx + Math.cos(na) * (r * 0.98), cy + Math.sin(na) * (r * 0.98)); c.stroke();
+      // Pivot cap
+      c.fillStyle = '#22201c'; c.beginPath(); c.arc(cx, cy, 4.5, 0, Math.PI * 2); c.fill();
+    }
+
+    const xyPad = document.getElementById('xyPad');
+    let xyX = 0.35, xyY = 0.25, xyDrag = false;
+    function drawXyPad() {
+      const c = xyPad.getContext('2d'), w = xyPad.width, h = xyPad.height, p = 6;
+      const px = p + xyX * (w - p * 2), py = p + (1 - xyY) * (h - p * 2);
+      c.clearRect(0, 0, w, h);
+      c.strokeStyle = '#2e3440'; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(w / 2, p); c.lineTo(w / 2, h - p); c.moveTo(p, h / 2); c.lineTo(w - p, h / 2); c.stroke();
+      c.strokeStyle = 'rgba(42,224,198,0.45)';
+      c.beginPath(); c.moveTo(px, p); c.lineTo(px, h - p); c.moveTo(p, py); c.lineTo(w - p, py); c.stroke();
+      c.strokeStyle = '#2ae0c6'; c.lineWidth = 2;
+      c.beginPath(); c.arc(px, py, 5, 0, Math.PI * 2); c.stroke();
+    }
+    function applyXy(e) {
+      const r = xyPad.getBoundingClientRect();
+      xyX = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      xyY = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
+      state.tb[0].cutoff = 80 + xyX * 2520;
+      state.pcfQ = 1 + xyY * 13;
+      syncFx(); drawXyPad();
+    }
+    xyPad.onpointerdown = (e) => { xyDrag = true; xyPad.setPointerCapture(e.pointerId); applyXy(e); };
+    xyPad.onpointermove = (e) => { if (xyDrag) applyXy(e); };
+    xyPad.onpointerup = () => { xyDrag = false; };
+    drawXyPad();
+
+    const collapsedUnits = new Set();
+    function unitKey(el, idx) {
+      if (el.id) return el.id;
+      const tag = el.querySelector('.model-tag');
+      return tag ? tag.textContent.trim() : `unit-${idx}`;
+    }
+    function attachCollapseButtons() {
+      document.querySelectorAll('.unit').forEach((u, idx) => {
+        const head = u.querySelector('.unit-head');
+        const tg = head ? head.querySelector('.title-grp') : null;
+        if (!head || !tg) return;
+        const key = unitKey(u, idx);
+        u.classList.toggle('collapsed', collapsedUnits.has(key));
+        let btn = tg.querySelector('.collapse-btn');
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.className = 'collapse-btn';
+          btn.title = 'Colapsar / expandir aparato';
+          tg.insertBefore(btn, tg.firstChild);
+        }
+        btn.textContent = collapsedUnits.has(key) ? '▸' : '▾';
+        btn.onclick = () => {
+          if (collapsedUnits.has(key)) collapsedUnits.delete(key);
+          else collapsedUnits.add(key);
+          const col = collapsedUnits.has(key);
+          u.classList.toggle('collapsed', col);
+          btn.textContent = col ? '▸' : '▾';
+        };
+      });
+    }
+    document.getElementById('expAllBtn').onclick = () => { collapsedUnits.clear(); attachCollapseButtons(); };
+    document.getElementById('colAllBtn').onclick = () => {
+      document.querySelectorAll('.unit').forEach((u, idx) => {
+        if (u.id !== 'transportUnit') collapsedUnits.add(unitKey(u, idx));
+      });
+      attachCollapseButtons();
+    };
+
+    const _origRenderPat = renderPatternDependent;
+    renderPatternDependent = function () { _origRenderPat(); attachCollapseButtons(); };
+
     const sc = document.getElementById('scopeCanvas'), sctx = sc.getContext('2d'), vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR'), wb = new Uint8Array(128);
     let vu = 0, pk = 0;
     function anim() {
@@ -955,6 +1070,7 @@
       else { sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2); }
       sctx.stroke();
       const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.88; pk = tgt > pk ? tgt : Math.max(0, pk - 0.006);
+      drawNeedleVu(needleVu, vu);
       drawVu(vuL, vu, pk); drawVu(vuR, vu * 0.96, pk * 0.98);
       requestAnimationFrame(anim);
     }
