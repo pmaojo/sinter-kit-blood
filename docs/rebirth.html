@@ -203,8 +203,8 @@
         <div class="title-grp">
           <span class="screw"></span>
           <span class="model-tag tag-glitch">GLITCH FX</span>
-          <span>GlitchRack (portado de rackai-effects)</span>
-          <span style="font-size:10px;color:#b89cc8;">Mantén pads pulsados (multi-pad)</span>
+          <span>GlitchRack · MASTER INSERT</span>
+          <span style="font-size:10px;color:#b89cc8;">Procesa la mezcla master (multi-pad)</span>
         </div>
         <div class="row" id="glitchDivs"></div>
       </div>
@@ -444,19 +444,6 @@
       const pcfOut = ctx.createGain(); pcfOut.gain.value = 0.8;
       pcfBus.connect(pcfFilter).connect(pcfOut).connect(sumBus);
 
-      // Glitch FX Send Bus (serial: mod/gate -> dist -> sweep filter -> delay)
-      glModGain = ctx.createGain(); glModGain.gain.value = 1;
-      glGateGain = ctx.createGain(); glGateGain.gain.value = 1;
-      glDist = ctx.createWaveShaper(); glDist.curve = makeDist(0.0);
-      glFilter = ctx.createBiquadFilter(); glFilter.type = 'allpass'; glFilter.frequency.value = 1000;
-      glDelay = ctx.createDelay(1.5); glDelayFb = ctx.createGain(); glDelayFb.gain.value = 0;
-      glDelay.connect(glDelayFb).connect(glDelay);
-      glitchGain = ctx.createGain(); glitchGain.gain.value = 0;
-      glitchBus.connect(glModGain).connect(glGateGain).connect(glDist).connect(glFilter);
-      glFilter.connect(glitchGain);
-      glFilter.connect(glDelay).connect(glitchGain);
-      glitchGain.connect(sumBus);
-
       // Delay Send Bus (ping-pong tempo-synced)
       delayL = ctx.createDelay(2); delayR = ctx.createDelay(2);
       const fL = ctx.createGain(), fR = ctx.createGain(); fL.gain.value = 0.38; fR.gain.value = 0.38;
@@ -468,11 +455,27 @@
       const rev = ctx.createConvolver(); rev.buffer = makeIR(ctx);
       revWet = ctx.createGain(); revBus.connect(rev).connect(revWet).connect(sumBus);
 
+      // Master Insert Glitch FX (sumBus -> glitchDry / glitchWet -> postGlitch -> comp -> limiter)
+      const postGlitch = ctx.createGain();
+      glitchBus = ctx.createGain(); glitchBus.gain.value = 1; // dry/bypass gain when no pad held
+      glModGain = ctx.createGain(); glModGain.gain.value = 1;
+      glGateGain = ctx.createGain(); glGateGain.gain.value = 1;
+      glDist = ctx.createWaveShaper(); glDist.curve = makeDist(0.0);
+      glFilter = ctx.createBiquadFilter(); glFilter.type = 'allpass'; glFilter.frequency.value = 1000;
+      glDelay = ctx.createDelay(1.5); glDelayFb = ctx.createGain(); glDelayFb.gain.value = 0;
+      glDelay.connect(glDelayFb).connect(glDelay);
+      glitchGain = ctx.createGain(); glitchGain.gain.value = 0;
+      sumBus.connect(glitchBus).connect(postGlitch);
+      sumBus.connect(glModGain).connect(glGateGain).connect(glDist).connect(glFilter);
+      glFilter.connect(glitchGain);
+      glFilter.connect(glDelay).connect(glitchGain);
+      glitchGain.connect(postGlitch);
+
       // Master Comp -> Limiter -> Output
       comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4;
       limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -1.5; limiter.knee.value = 0; limiter.ratio.value = 20;
       masterGain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 256;
-      sumBus.connect(comp).connect(limiter).connect(masterGain).connect(analyser).connect(ctx.destination);
+      postGlitch.connect(comp).connect(limiter).connect(masterGain).connect(analyser).connect(ctx.destination);
       syncFx();
     }
 
@@ -482,7 +485,6 @@
       const gDry = ctx.createGain(); gDry.gain.value = 1; srcNode.connect(gDry).connect(dryBus);
       if (state.fx.sat && s.dist > 0.01) { const g = ctx.createGain(); g.gain.value = s.dist; srcNode.connect(g).connect(distBus); }
       if (state.fx.pcf && s.pcf > 0.01) { const g = ctx.createGain(); g.gain.value = s.pcf; srcNode.connect(g).connect(pcfBus); }
-      if (s.glitch > 0.01) { const g = ctx.createGain(); g.gain.value = s.glitch; srcNode.connect(g).connect(glitchBus); }
       if (state.fx.delay && s.delay > 0.01) { const g = ctx.createGain(); g.gain.value = s.delay; srcNode.connect(g).connect(delayBus); }
       if (state.fx.reverb && s.reverb > 0.01) { const g = ctx.createGain(); g.gain.value = s.reverb; srcNode.connect(g).connect(revBus); }
     }
@@ -499,10 +501,11 @@
       limiter.ratio.setTargetAtTime(state.fx.limiter ? 20 : 1, t, 0.02);
       masterGain.gain.setTargetAtTime(state.masterVol, t, 0.02);
 
-      // Update live Glitch FX bus state
+      // Update live Master Insert Glitch FX state (dry/wet crossfade)
       const h = state.glitch.held;
       const active = h.size > 0;
-      glitchGain.gain.setTargetAtTime(active ? state.glitch.mix : 0, t, 0.01);
+      glitchBus.gain.setTargetAtTime(active ? (1 - state.glitch.mix) : 1.0, t, 0.01);
+      glitchGain.gain.setTargetAtTime(active ? state.glitch.mix : 0.0, t, 0.01);
       glDist.curve = makeDist(h.has('dist') || h.has('lofi') ? state.glitch.drive : 0.0);
       glDelay.delayTime.setTargetAtTime(Math.max(0.02, bs * state.glitch.div), t, 0.01);
       glDelayFb.gain.setTargetAtTime((h.has('retrigger') || h.has('delay') || h.has('shuffler') || h.has('reverser') || h.has('stretcher')) ? state.glitch.delayFb : 0.0, t, 0.015);
@@ -706,7 +709,7 @@
       const bar = document.createElement('div'); bar.className = 'sends-bar';
       const lbl = document.createElement('span'); lbl.className = 'sends-lbl'; lbl.textContent = 'SENDS:';
       bar.appendChild(lbl);
-      [['dist','DIST',''], ['pcf','PCF',''], ['glitch','GLITCH','snd-gl'], ['delay','DLY',''], ['reverb','REV','']].forEach(([k, label, cls]) => {
+      [['dist','DIST',''], ['pcf','PCF',''], ['delay','DLY',''], ['reverb','REV','']].forEach(([k, label, cls]) => {
         const b = document.createElement('button');
         b.className = `snd ${cls} ${unitCfg.sends[k] > 0.01 ? 'on' : ''}`;
         b.textContent = `${label} ${Math.round(unitCfg.sends[k] * 100)}%`;
@@ -858,7 +861,7 @@
     function renderDrumUnit(elId, is909, rows, cfg, data) {
       const unit = document.getElementById(elId); unit.innerHTML = '';
       const head = document.createElement('div'); head.className = 'unit-head';
-      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag ${is909 ? 'tag-909' : 'tag-808'}">${is909 ? 'TR-909' : 'TR-808'}</span><span>Rhythm Composer</span><span style="font-size:9px;opacity:0.75;">(Sends por sonido: D/P/G/E/R)</span></div>`;
+      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag ${is909 ? 'tag-909' : 'tag-808'}">${is909 ? 'TR-909' : 'TR-808'}</span><span>Rhythm Composer</span><span style="font-size:9px;opacity:0.75;">(Sends por sonido: D/P/E/R)</span></div>`;
       const act = document.createElement('div'); act.className = 'row';
       const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
       const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
@@ -876,13 +879,13 @@
       const scroll = document.createElement('div'); scroll.className = 'seq-scroll'; scroll.style.flex = '1';
       rows.forEach((r) => {
         const line = document.createElement('div'); line.className = 'drum-row'; line.style.marginBottom = '3px';
-        line.style.gridTemplateColumns = '32px 118px repeat(16, minmax(24px, 1fr))';
+        line.style.gridTemplateColumns = '32px 96px repeat(16, minmax(24px, 1fr))';
         const lbl = document.createElement('span'); lbl.className = 'drum-lbl'; lbl.textContent = r; line.appendChild(lbl);
 
-        // Per-drum-voice FX send pills: D=Dist, P=PCF, G=Glitch, E=Delay, R=Reverb
+        // Per-drum-voice FX send pills: D=Dist, P=PCF, E=Delay, R=Reverb (Glitch is Master Insert)
         const vs = cfg.voiceSends[r];
         const sRow = document.createElement('div'); sRow.style.cssText = 'display:flex;gap:2px;align-items:center;';
-        [['dist','D',''], ['pcf','P',''], ['glitch','G','snd-gl'], ['delay','E',''], ['reverb','R','']].forEach(([k, ch, cls]) => {
+        [['dist','D',''], ['pcf','P',''], ['delay','E',''], ['reverb','R','']].forEach(([k, ch, cls]) => {
           const sb = document.createElement('button');
           sb.className = `snd ${cls} ${vs[k] > 0.01 ? 'on' : ''}`;
           sb.textContent = ch;

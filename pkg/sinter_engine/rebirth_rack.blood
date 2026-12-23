@@ -126,10 +126,7 @@ pub fn RebirthRack.mix_and_process(
     let sp1 = audio.clamp_f32(s1.send_pcf, 0.0, 1.0)
     let sp2 = audio.clamp_f32(s2.send_pcf, 0.0, 1.0)
     let sp3 = audio.clamp_f32(s3.send_pcf, 0.0, 1.0)
-    let sg0 = audio.clamp_f32(s0.send_glitch, 0.0, 1.0)
-    let sg1 = audio.clamp_f32(s1.send_glitch, 0.0, 1.0)
-    let sg2 = audio.clamp_f32(s2.send_glitch, 0.0, 1.0)
-    let sg3 = audio.clamp_f32(s3.send_glitch, 0.0, 1.0)
+    let sg_unused = rack.glitch.hold_mask != 0u32
     let se0 = audio.clamp_f32(s0.send_delay, 0.0, 1.0)
     let se1 = audio.clamp_f32(s1.send_delay, 0.0, 1.0)
     let se2 = audio.clamp_f32(s2.send_delay, 0.0, 1.0)
@@ -143,7 +140,7 @@ pub fn RebirthRack.mix_and_process(
     let do_pcf = rack.master.pcf_on && (sp0 + sp1 + sp2 + sp3 > 0.001)
     let do_dly = rack.master.delay_on && (se0 + se1 + se2 + se3 > 0.001)
     let do_rev = rack.master.reverb_on && (sr0 + sr1 + sr2 + sr3 > 0.001)
-    let glitch_on = rack.glitch.hold_mask != 0u32
+    let glitch_on = sg_unused
     let pl: f32 = 0.0
     let pr: f32 = 0.0
 
@@ -169,15 +166,6 @@ pub fn RebirthRack.mix_and_process(
             wl = wl + pl_
             wr = wr + pr_
         }
-        let gl_l = s0l * sg0 + s1l * sg1 + s2l * sg2 + s3l * sg3
-        let gl_r = s0r * sg0 + s1r * sg1 + s2r * sg2 + s3r * sg3
-        if glitch_on {
-            let (gl_o, gr_o) = rack.glitch.process_frame(gl_l, gl_r)
-            wl = wl + gl_o
-            wr = wr + gr_o
-        } else {
-            let _ = rack.glitch.process_frame(gl_l, gl_r)
-        }
         if do_dly {
             let (dl, dr) = rack.master.delay.process_frame(s0l * se0 + s1l * se1 + s2l * se2 + s3l * se3, s0r * se0 + s1r * se1 + s2r * se2 + s3r * se3)
             wl = wl + dl
@@ -187,6 +175,14 @@ pub fn RebirthRack.mix_and_process(
             let (rl, rr) = rack.master.reverb.process_frame(s0l * sr0 + s1l * sr1 + s2l * sr2 + s3l * sr3, s0r * sr0 + s1r * sr1 + s2r * sr2 + s3r * sr3)
             wl = wl + rl
             wr = wr + rr
+        }
+        // Master insert Glitch FX (feeds capture ring continuously, processes mix when any pad is held).
+        if glitch_on {
+            let (gl_o, gr_o) = rack.glitch.process_frame(wl, wr)
+            wl = gl_o
+            wr = gr_o
+        } else {
+            let _ = rack.glitch.process_frame(wl, wr)
         }
         if rack.master.comp_on {
             let (kl, kr) = rack.master.comp.process_frame(wl, wr)
