@@ -1,0 +1,21 @@
+namespace sinter_cli
+
+test "sinter_cli version and catalog commands succeed" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null } {
+        let v_args: Vec<str> = ["version"]
+        assert run_command(v_args.view_of()) == 0u8
+
+        let c_args: Vec<str> = ["catalog"]
+        assert run_command(c_args.view_of()) == 0u8
+    }
+}
+
+test "sinter_cli panel command writes valid SVG into MemFs" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null } {
+        let p_args: Vec<str> = ["panel", "orbital_poly", "orbital.svg"]
+        assert run_command(p_args.view_of()) == 0u8
+        let svg = std.sys.Fs.read_text("orbital.svg")?
+        assert svg.starts_with("<svg ")
+        assert svg.contains("orbital_poly")
+    }
+}

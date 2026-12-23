@@ -1,0 +1,23 @@
+/// `sinter_nam`: real-time zero-allocation Neural Amp Modeler (`.nam`) inference
+/// in 100% pure Blood (LSTM and dilated causal WaveNet blocks) over `audio.tanh7`.
+Package {
+    name: "sinter_nam"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "audio", source: .Blood, caps: [.Fs] },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_nam"
+            include: ["pkg/sinter_nam/*.blood"]
+            exclude: ["pkg/sinter_nam/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_nam/*_tests.blood"]
+        }
+    ]
+}

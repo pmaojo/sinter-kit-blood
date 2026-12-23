@@ -1,0 +1,20 @@
+namespace sinter_catalog
+
+test "catalogue exposes 12 instruments and 8 effects with valid panels" {
+    let insts = builtin_instruments()
+    let fxs = builtin_effects()
+    assert insts.len() == 12u64
+    assert fxs.len() == 8u64
+
+    let wobble = insts[11]
+    assert wobble.id == "dubstep_wobble"
+    let panel = wobble.to_panel_spec()
+    assert panel.title == "Dubstep Wobble"
+    assert panel.widgets.len() == 5u64
+    assert panel.widgets[4].kind == .Fader
+
+    let encoded = std.json.encode(panel)
+    let back = std.json.decode<sinter_ui.PanelSpec>(encoded)?
+    assert back.title == "Dubstep Wobble"
+    assert back.widgets.len() == 5u64
+}

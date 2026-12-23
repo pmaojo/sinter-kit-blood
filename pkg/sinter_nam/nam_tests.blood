@@ -1,0 +1,50 @@
+namespace sinter_nam
+
+fn is_finite_f32(x: f32) -> bool {
+    !(x != x) && x > -100000.0 && x < 100000.0
+}
+
+test "NamModelSpec json decode and stereo AudioEffect processing" {
+    let raw = "{\"version\":\"0.5.4\",\"architecture\":\"LSTM\",\"sample_rate\":48000.0,\"hidden_size\":4,\"input_gain_db\":6.0,\"output_gain_db\":0.0,\"weights\":[]}"
+    let spec = std.json.decode<NamModelSpec>(raw)?
+    assert spec.architecture == "LSTM"
+    assert spec.hidden_size == 4u32
+
+    let proc = NamProcessor.from_spec(spec)
+    let buf_l: Vec<f32> = [0.2, 0.5, 0.8, -0.4, -0.7, 0.3]
+    let buf_r: Vec<f32> = [0.2, 0.5, 0.8, -0.4, -0.7, 0.3]
+    proc.process_stereo(mut buf_l.items.slice_mut(0, 6), mut buf_r.items.slice_mut(0, 6), 48000.0)
+
+    let peak: f32 = 0.0
+    for i in 0..6u64 {
+        assert is_finite_f32(buf_l[i])
+        let a = if buf_l[i] < 0.0 { -buf_l[i] } else { buf_l[i] }
+        if a > peak { peak = a }
+    }
+    assert peak > 0.01
+
+    // Bypass preserves signal untouched.
+    proc.set_param(sinter_protocol.ParamId.new(PARAM_BYPASS), 1.0)
+    let dry_l: Vec<f32> = [0.42, -0.17]
+    let dry_r: Vec<f32> = [0.42, -0.17]
+    proc.process_stereo(mut dry_l.items.slice_mut(0, 2), mut dry_r.items.slice_mut(0, 2), 48000.0)
+    assert dry_l[0] == 0.42 && dry_r[1] == -0.17
+}
+
+test "WaveNet dilated residual block produces finite output" {
+    let blk = WaveNetBlock.new(4u64, 1.2, -0.4, 0.9, 0.3)
+    for i in 0..32u64 {
+        let x = if (i % 4u64) == 0u64 { 0.7 } else { -0.2 }
+        let y = blk.step(x)
+        assert is_finite_f32(y)
+    }
+}
+
+test "property: LSTM amp always outputs finite bounded audio" (seed: u64, mut t: std.Tape) {
+    let amp = LstmAmp.from_weights(4u64, Vec.new<f32>().view_of())
+    for _ in 0..24u64 {
+        let x = ((t.pick(2000).to_f64() - 1000.0) / 100.0).to_f32()
+        let y = amp.process_sample(x)
+        assert is_finite_f32(y)
+    }
+}

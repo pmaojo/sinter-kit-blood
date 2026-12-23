@@ -1,0 +1,133 @@
+namespace sinter_catalog
+
+/// High-level device category in the Sinter Kit catalogue.
+@derive(Copy, Eq, std.Json)
+pub enum DeviceCategory {
+    Synth,
+    Keys,
+    Drums,
+    Sampler,
+    Filter,
+    Drive,
+    Modulation,
+    DelayReverb,
+    Dynamics,
+    AmpSim,
+}
+
+/// Named parameter preset for a device.
+@derive(std.Json)
+pub struct DevicePreset {
+    pub name: str,
+    pub values: Vec<f32>,
+}
+
+/// Declarative device specification (instrument or effect) with parameters and presets.
+@derive(std.Json)
+pub struct DeviceDef {
+    pub id: str,
+    pub name: str,
+    pub category: DeviceCategory,
+    pub theme_name: str = "studio_dark",
+    pub params: Vec<sinter_protocol.ParamSpec>,
+    pub presets: Vec<DevicePreset>,
+}
+
+/// Auto-generates a declarative `sinter_ui.PanelSpec` from a `DeviceDef`.
+pub fn DeviceDef.to_panel_spec(d: DeviceDef) -> sinter_ui.PanelSpec {
+    let widgets = Vec.with_capacity<sinter_ui.WidgetSpec>(d.params.len())
+    for i in 0..d.params.len() {
+        let p = d.params[i]
+        let kind: sinter_ui.WidgetKind = if p.name == "Level" || p.name == "Gain" {
+            .Fader
+        } else {
+            .Knob
+        }
+        widgets.push(sinter_ui.WidgetSpec {
+            id: sinter_protocol.WidgetId.new((i + 1u64).to_u32()),
+            param: p.id,
+            label: p.name.clone(),
+            kind: kind,
+        })
+    }
+    sinter_ui.PanelSpec {
+        title: d.name.clone(),
+        theme_name: d.theme_name.clone(),
+        widgets: move widgets,
+    }
+}
+
+fn p_hz(id: u32, name: str, lo: f64, hi: f64, def: f64) -> sinter_protocol.ParamSpec {
+    sinter_protocol.ParamSpec {
+        id: sinter_protocol.ParamId.new(id),
+        name: name.clone(),
+        min: lo,
+        max: hi,
+        default_value: def,
+        unit: .Hz,
+        curve: .Log,
+    }
+}
+
+fn p_pct(id: u32, name: str, def: f64) -> sinter_protocol.ParamSpec {
+    sinter_protocol.ParamSpec {
+        id: sinter_protocol.ParamId.new(id),
+        name: name.clone(),
+        min: 0.0,
+        max: 100.0,
+        default_value: def,
+        unit: .Percent,
+        curve: .Linear,
+    }
+}
+
+fn synth_def(id: str, name: str, cat: DeviceCategory, theme: str, cut: f64, res: f64) -> DeviceDef {
+    DeviceDef {
+        id: id.clone(),
+        name: name.clone(),
+        category: cat,
+        theme_name: theme.clone(),
+        params: [
+            p_hz(1, "Cutoff", 40.0, 18000.0, cut),
+            p_pct(2, "Reso", res),
+            p_pct(3, "Attack", 12.0),
+            p_pct(4, "Release", 35.0),
+            p_pct(5, "Level", 80.0),
+        ],
+        presets: [
+            DevicePreset { name: "Init", values: [cut.to_f32(), res.to_f32(), 12.0, 35.0, 80.0] },
+        ],
+    }
+}
+
+/// Returns the 12 built-in Sinter Kit instrument definitions.
+pub fn builtin_instruments() -> Vec<DeviceDef> {
+    [
+        synth_def("poly_va", "Poly VA Synth", .Synth, "studio_dark", 2400.0, 22.0),
+        synth_def("mono_acid", "Mono Acid 303", .Synth, "classic_synth", 900.0, 68.0),
+        synth_def("electric_piano", "Electric Piano", .Keys, "west_coast", 4200.0, 10.0),
+        synth_def("drawbar_organ", "Drawbar Organ", .Keys, "west_coast", 6500.0, 8.0),
+        synth_def("string_machine", "String Machine", .Keys, "orbital_poly", 3100.0, 15.0),
+        synth_def("tape_keys", "Tape Keys", .Keys, "studio_dark", 2800.0, 12.0),
+        synth_def("plucked_guitar", "Plucked Guitar", .Synth, "west_coast", 5200.0, 14.0),
+        synth_def("drum_synth", "Drum Synth", .Drums, "micro_graphite", 3600.0, 28.0),
+        synth_def("fm_synth", "4-Op FM Synth", .Synth, "orbital_poly", 7200.0, 18.0),
+        synth_def("slice_sampler", "Slice Sampler", .Sampler, "modern_flat", 12000.0, 5.0),
+        synth_def("pocket_synth", "Pocket Synth", .Synth, "micro_graphite", 1900.0, 35.0),
+        synth_def("dubstep_wobble", "Dubstep Wobble", .Synth, "orbital_poly", 1400.0, 74.0),
+    ]
+}
+
+/// Returns the core studio effect definitions in the Sinter Kit catalogue.
+pub fn builtin_effects() -> Vec<DeviceDef> {
+    [
+        synth_def("ladder_filter", "ZDF Ladder Filter", .Filter, "classic_synth", 1600.0, 45.0),
+        synth_def("adaa_drive", "ADAA Tape Drive", .Drive, "west_coast", 8000.0, 30.0),
+        synth_def("stereo_chorus", "Ensemble Chorus", .Modulation, "orbital_poly", 6000.0, 20.0),
+        synth_def("rbj_eq3", "3-Band Parametric EQ", .Filter, "modern_flat", 1000.0, 25.0),
+        synth_def("ott_comp", "OTT Multiband Comp", .Dynamics, "micro_graphite", 2200.0, 40.0),
+        synth_def("ping_pong_delay", "Ping-Pong Delay", .DelayReverb, "studio_dark", 4500.0, 32.0),
+        synth_def("fdn_reverb", "Hadamard FDN Reverb", .DelayReverb, "orbital_poly", 5500.0, 24.0),
+        synth_def("nam_amp", "Neural Amp Modeler", .AmpSim, "studio_dark", 3800.0, 20.0),
+    ]
+}

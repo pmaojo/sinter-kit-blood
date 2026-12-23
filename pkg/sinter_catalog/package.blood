@@ -1,0 +1,22 @@
+/// `sinter_catalog`: declarative instrument and effect device definitions,
+/// factory presets, and automatic `PanelSpec` generation.
+Package {
+    name: "sinter_catalog"
+    caps: []
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_ui" },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_catalog"
+            include: ["pkg/sinter_catalog/*.blood"]
+            exclude: ["pkg/sinter_catalog/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_catalog/*_tests.blood"]
+        }
+    ]
+}

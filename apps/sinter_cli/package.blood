@@ -1,0 +1,25 @@
+/// `sinter_cli`: developer CLI for inspecting the Sinter Kit Blood catalogue,
+/// exporting declarative device panels to JSON/SVG, and printing SDK version info.
+Package {
+    name: "sinter_cli"
+    entry: "sinter_cli.main"
+    caps: [.Fs, .Env, .Stdio]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_ui" },
+        Dep { name: "sinter_sdk", caps: [.Fs] },
+        Dep { name: "sinter_catalog" },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_cli"
+            include: ["apps/sinter_cli/*.blood"]
+            exclude: ["apps/sinter_cli/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["apps/sinter_cli/*_tests.blood"]
+        }
+    ]
+}

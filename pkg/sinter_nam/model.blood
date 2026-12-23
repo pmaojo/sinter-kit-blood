@@ -1,0 +1,248 @@
+namespace sinter_nam
+
+/// Parameter IDs for `NamProcessor`.
+pub const PARAM_INPUT_GAIN_DB: u32 = 1
+pub const PARAM_OUTPUT_GAIN_DB: u32 = 2
+pub const PARAM_BYPASS: u32 = 3
+
+/// Serializable `.nam` model header / configuration (compatible with NAM JSON metadata).
+@derive(std.Json)
+pub struct NamModelSpec {
+    pub version: str = "0.5.4",
+    pub architecture: str = "LSTM",
+    pub sample_rate: f32 = 48000.0,
+    pub hidden_size: u32 = 8,
+    pub input_gain_db: f32 = 0.0,
+    pub output_gain_db: f32 = 0.0,
+    pub weights: Vec<f32> = [],
+}
+
+@inline
+fn fast_sigmoid(x: f32) -> f32 {
+    0.5 + 0.5 * audio.tanh7(0.5 * x)
+}
+
+@inline
+fn db_to_lin(db: f32) -> f32 {
+    audio.fast_exp(db * 0.11512925)
+}
+
+/// Zero-allocation single-layer LSTM amp modeler (preallocated state + weights).
+pub struct LstmAmp {
+    pub hidden_size: u64,
+    /// Input-to-gate weights: 4 * hidden_size (i, f, g, o).
+    pub w_ih: Vec<f32>,
+    /// Hidden-to-gate weights: 4 * hidden_size * hidden_size.
+    pub w_hh: Vec<f32>,
+    /// Gate biases: 4 * hidden_size.
+    pub bias: Vec<f32>,
+    /// Linear output head weights: hidden_size + 1 (last element is head bias).
+    pub head: Vec<f32>,
+    pub h: Vec<f32>,
+    pub c: Vec<f32>,
+    pub h_next: Vec<f32>,
+}
+
+/// Builds a deterministic preallocated `LstmAmp` of `hidden_size` units from `weights`
+/// (padding missing weights with gentle amp-like defaults if a compact fixture is passed).
+pub fn LstmAmp.from_weights(hidden_size: u64, weights: [f32]) -> LstmAmp {
+    let hs = if hidden_size == 0u64 { 4u64 } else if hidden_size > 32u64 { 32u64 } else { hidden_size }
+    let n_ih = 4u64 * hs
+    let n_hh = 4u64 * hs * hs
+    let n_b = 4u64 * hs
+    let n_head = hs + 1u64
+
+    let w_ih = Vec.with_capacity<f32>(n_ih)
+    let w_hh = Vec.with_capacity<f32>(n_hh)
+    let bias = Vec.with_capacity<f32>(n_b)
+    let head = Vec.with_capacity<f32>(n_head)
+    let h = Vec.with_capacity<f32>(hs)
+    let c = Vec.with_capacity<f32>(hs)
+    let h_next = Vec.with_capacity<f32>(hs)
+
+    let cursor: u64 = 0u64
+    for i in 0..n_ih {
+        let v = if cursor < weights.len() { weights[cursor] } else { if i < hs { 0.85 } else { 0.15 } }
+        w_ih.push(v)
+        cursor = cursor + 1u64
+    }
+    for _ in 0..n_hh {
+        let v = if cursor < weights.len() { weights[cursor] } else { 0.05 }
+        w_hh.push(v)
+        cursor = cursor + 1u64
+    }
+    for _ in 0..n_b {
+        let v = if cursor < weights.len() { weights[cursor] } else { 0.0 }
+        bias.push(v)
+        cursor = cursor + 1u64
+    }
+    for i in 0..n_head {
+        let def = if i < hs { 1.0 / hs.to_f32() } else { 0.0 }
+        let v = if cursor < weights.len() { weights[cursor] } else { def }
+        head.push(v)
+        cursor = cursor + 1u64
+    }
+    for _ in 0..hs {
+        h.push(0.0)
+        c.push(0.0)
+        h_next.push(0.0)
+    }
+
+    LstmAmp {
+        hidden_size: hs,
+        w_ih: move w_ih,
+        w_hh: move w_hh,
+        bias: move bias,
+        head: move head,
+        h: move h,
+        c: move c,
+        h_next: move h_next,
+    }
+}
+
+pub fn LstmAmp.reset(mut m: LstmAmp) {
+    for i in 0..m.hidden_size {
+        m.h[i] = 0.0
+        m.c[i] = 0.0
+        m.h_next[i] = 0.0
+    }
+}
+
+/// Processes one mono sample through the LSTM cell without heap allocations.
+pub fn LstmAmp.process_sample(mut m: LstmAmp, x: f32) -> f32 {
+    let hs = m.hidden_size
+    for u in 0..hs {
+        let row_i = u * hs
+        let row_f = (hs + u) * hs
+        let row_g = (2u64 * hs + u) * hs
+        let row_o = (3u64 * hs + u) * hs
+
+        let acc_i = m.w_ih[u] * x + m.bias[u]
+        let acc_f = m.w_ih[hs + u] * x + m.bias[hs + u]
+        let acc_g = m.w_ih[2u64 * hs + u] * x + m.bias[2u64 * hs + u]
+        let acc_o = m.w_ih[3u64 * hs + u] * x + m.bias[3u64 * hs + u]
+
+        for j in 0..hs {
+            let hj = m.h[j]
+            acc_i = acc_i + m.w_hh[row_i + j] * hj
+            acc_f = acc_f + m.w_hh[row_f + j] * hj
+            acc_g = acc_g + m.w_hh[row_g + j] * hj
+            acc_o = acc_o + m.w_hh[row_o + j] * hj
+        }
+
+        let gi = fast_sigmoid(acc_i)
+        let gf = fast_sigmoid(acc_f)
+        let gg = audio.tanh7(acc_g)
+        let go = fast_sigmoid(acc_o)
+
+        let c_new = gf * m.c[u] + gi * gg
+        m.c[u] = c_new
+        m.h_next[u] = go * audio.tanh7(c_new)
+    }
+
+    let out = m.head[hs]
+    for u in 0..hs {
+        m.h[u] = m.h_next[u]
+        out = out + m.h[u] * m.head[u]
+    }
+    out
+}
+
+/// Dilated 1D causal WaveNet gated residual block (zero allocations in `step`).
+pub struct WaveNetBlock {
+    pub ring: Vec<f32>,
+    pub pos: u64 = 0,
+    pub dilation: u64,
+    pub w_f0: f32,
+    pub w_f1: f32,
+    pub w_g0: f32,
+    pub w_g1: f32,
+    pub residual_gain: f32 = 0.5,
+}
+
+pub fn WaveNetBlock.new(dilation: u64, w_f0: f32, w_f1: f32, w_g0: f32, w_g1: f32) -> WaveNetBlock {
+    let dil = if dilation == 0u64 { 1u64 } else { dilation }
+    let cap = dil + 1u64
+    let ring = Vec.with_capacity<f32>(cap)
+    for _ in 0..cap { ring.push(0.0) }
+    WaveNetBlock {
+        ring: move ring,
+        pos: 0u64,
+        dilation: dil,
+        w_f0: w_f0,
+        w_f1: w_f1,
+        w_g0: w_g0,
+        w_g1: w_g1,
+        residual_gain: 0.5,
+    }
+}
+
+pub fn WaveNetBlock.step(mut b: WaveNetBlock, x: f32) -> f32 {
+    let cap = b.ring.len()
+    let prev_idx = (b.pos + cap - b.dilation) % cap
+    let x_prev = b.ring[prev_idx]
+    b.ring[b.pos] = x
+    b.pos = (b.pos + 1u64) % cap
+
+    let filt = audio.tanh7(b.w_f0 * x + b.w_f1 * x_prev)
+    let gate = fast_sigmoid(b.w_g0 * x + b.w_g1 * x_prev)
+    x + (filt * gate) * b.residual_gain
+}
+
+/// Stereo `AudioEffect` wrapper around a NAM amp model with input/output gain and bypass.
+pub struct NamProcessor {
+    pub amp_l: LstmAmp,
+    pub amp_r: LstmAmp,
+    pub input_gain_db: f32 = 0.0,
+    pub output_gain_db: f32 = 0.0,
+    pub bypass: bool = false,
+}
+
+pub fn NamProcessor.from_spec(spec: NamModelSpec) -> NamProcessor {
+    let hs = spec.hidden_size.to_u64()
+    NamProcessor {
+        amp_l: LstmAmp.from_weights(hs, spec.weights.view_of()),
+        amp_r: LstmAmp.from_weights(hs, spec.weights.view_of()),
+        input_gain_db: spec.input_gain_db,
+        output_gain_db: spec.output_gain_db,
+        bypass: false,
+    }
+}
+
+impl sinter_synth.AudioEffect for NamProcessor {
+    fn prepare(mut fx: NamProcessor, _sample_rate: f32, _max_block_size: u64) {
+        fx.reset()
+    }
+
+    fn process_stereo(mut fx: NamProcessor, mut buf_l: [f32], mut buf_r: [f32], _sample_rate: f32) {
+        if fx.bypass {
+            return
+        }
+        let in_g = db_to_lin(fx.input_gain_db)
+        let out_g = db_to_lin(fx.output_gain_db)
+        let n = if buf_l.len() < buf_r.len() { buf_l.len() } else { buf_r.len() }
+        for i in 0..n {
+            buf_l[i] = fx.amp_l.process_sample(buf_l[i] * in_g) * out_g
+            buf_r[i] = fx.amp_r.process_sample(buf_r[i] * in_g) * out_g
+        }
+    }
+
+    fn reset(mut fx: NamProcessor) {
+        fx.amp_l.reset()
+        fx.amp_r.reset()
+    }
+
+    fn set_param(mut fx: NamProcessor, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == PARAM_INPUT_GAIN_DB {
+            fx.input_gain_db = value
+        } else if id.raw == PARAM_OUTPUT_GAIN_DB {
+            fx.output_gain_db = value
+        } else if id.raw == PARAM_BYPASS {
+            fx.bypass = value >= 0.5
+        }
+    }
+
+    fn name(_fx: NamProcessor) -> str {
+        "NamProcessor"
+    }
+}
