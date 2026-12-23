@@ -1,0 +1,70 @@
+namespace sinter_logic
+
+/// Strum direction for chord articulation (inspired by `rackai-minichord` & `rackai-chord-scales`).
+@derive(Copy, Eq, std.Json)
+pub enum StrumDirection {
+    Up,
+    Down,
+    Alternate,
+}
+
+/// Zero-allocation chord strum offset generator returning per-voice delay in samples.
+@derive(Copy, Eq)
+pub struct StrumEngine {
+    pub direction: StrumDirection = .Up,
+    pub strum_ms: f32 = 18.0,
+    pub toggle_up: bool = true,
+}
+
+/// Writes per-voice sample delay offsets into `delays[0..count]` and returns `count`.
+pub fn StrumEngine.compute_offsets(mut se: StrumEngine, count: u64, sample_rate: f32, mut delays: [u32]) -> u64 {
+    let n = if count < delays.len() { count } else { delays.len() }
+    if n == 0u64 { return 0u64 }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let ms = if se.strum_ms < 0.0 { 0.0 } else if se.strum_ms > 250.0 { 250.0 } else { se.strum_ms }
+    let step_samples = (ms * 0.001 * sr).to_u32()
+
+    let is_up = match se.direction {
+        .Up => true,
+        .Down => false,
+        .Alternate => {
+            let cur = se.toggle_up
+            se.toggle_up = !se.toggle_up
+            cur
+        }
+    }
+    for i in 0..n {
+        let ord = if is_up { i.to_u32() } else { (n - 1u64 - i).to_u32() }
+        delays[i] = ord * step_samples
+    }
+    n
+}
+
+fn abs_i32(v: i32) -> i32 {
+    if v < 0 { -v } else { v }
+}
+
+/// Zero-allocation smooth voice-leading folder (ported from `rackai-chord-scales::harmony`).
+/// Folds each note in `target[0..t_len]` by octaves to minimize distance from `prev[0..p_len]`'s centroid.
+pub fn fold_voice_leading(prev: [u8], p_len: u64, mut target: [u8], t_len: u64) {
+    if p_len == 0u64 || t_len == 0u64 { return }
+    let pn = if p_len < prev.len() { p_len } else { prev.len() }
+    let tn = if t_len < target.len() { t_len } else { target.len() }
+    let sum: i32 = 0
+    for i in 0..pn {
+        sum = sum + prev[i].to_i32()
+    }
+    let center = sum / pn.to_i32()
+    for i in 0..tn {
+        let note = target[i].to_i32()
+        while note - center > 6 && note - 12 >= 24 {
+            note = note - 12
+        }
+        while center - note > 6 && note + 12 <= 96 {
+            note = note + 12
+        }
+        if abs_i32(note - center) <= 12 {
+            target[i] = note.to_u8()
+        }
+    }
+}

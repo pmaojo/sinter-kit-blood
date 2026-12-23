@@ -1,0 +1,9 @@
+namespace sinter_ui
+
+test "KnobModel tick count and theme compatibility" {
+    let theme = theme_by_name("rebirth_silver")
+    assert knob_tick_lit_count(0.0) == 1u64
+    assert knob_tick_lit_count(0.5) == 6u64
+    assert knob_tick_lit_count(1.0) == 11u64
+    assert theme.accent.a > 0.5
+}

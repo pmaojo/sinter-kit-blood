@@ -1,0 +1,11 @@
+namespace sinter_dsp
+
+test "ThreeBandEq boosts lows and stays finite" {
+    let eq = ThreeBandEq.new(48000.0)
+    assert eq.magnitude_db(1000.0) < 0.05 && eq.magnitude_db(1000.0) > -0.05
+    eq.set_gains(6.0, 0.0, -3.0)
+    assert eq.magnitude_db(60.0) > 4.0
+    assert eq.magnitude_db(12000.0) < -1.5
+    let (l, r) = eq.process_frame(0.5, -0.5)
+    assert l != 0.0 && r != 0.0
+}

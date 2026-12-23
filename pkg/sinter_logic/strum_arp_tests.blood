@@ -1,0 +1,27 @@
+namespace sinter_logic
+
+test "StrumEngine computes Up, Down and Alternate offsets" {
+    let se = StrumEngine { direction: .Up, strum_ms: 10.0, toggle_up: true }
+    let d: [u32; 4] = [0u32; 4]
+    let n = se.compute_offsets(4u64, 48000.0, mut d)
+    assert n == 4u64
+    assert d[0] == 0u32 && d[1] == 480u32 && d[3] == 1440u32
+
+    se.direction = .Down
+    let _ = se.compute_offsets(4u64, 48000.0, mut d)
+    assert d[0] == 1440u32 && d[3] == 0u32
+
+    se.direction = .Alternate
+    se.toggle_up = true
+    let _ = se.compute_offsets(4u64, 48000.0, mut d)
+    assert d[0] == 0u32
+    let _ = se.compute_offsets(4u64, 48000.0, mut d)
+    assert d[0] == 1440u32
+}
+
+test "fold_voice_leading brings chord close to previous center" {
+    let prev: [u8; 3] = [48u8, 52u8, 55u8]
+    let tgt: [u8; 3] = [72u8, 76u8, 79u8]
+    fold_voice_leading(prev, 3u64, mut tgt, 3u64)
+    assert tgt[0] < 60u8
+}

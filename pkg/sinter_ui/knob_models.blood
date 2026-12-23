@@ -1,0 +1,109 @@
+namespace sinter_ui
+
+/// Physical hardware knob silhouettes ported from `Sinter-kit` `draw_knob.rs`.
+@derive(Copy, Eq, std.Json)
+pub enum KnobModel {
+    Skirted,
+    KnurledAlu,
+    ChickenHead,
+    SmoothMatte,
+}
+
+/// Returns the tick count and active-tick index for a rotary knob scale ring.
+pub fn knob_tick_lit_count(norm: f32) -> u64 {
+    let t = clamp_unit(norm)
+    (t * 10.0 + 0.5).to_u64() + 1u64
+}
+
+/// Draws an 11-tick radial scale ring around a rotary knob onto `ui.canvas.Ctx`.
+pub fn draw_tick_ring_canvas(
+    mut c: ui.canvas.Ctx,
+    cx: f32,
+    cy: f32,
+    r_in: f32,
+    r_out: f32,
+    norm: f32,
+    theme: HardwareTheme,
+) {
+    let t = clamp_unit(norm)
+    for i in 0..11u64 {
+        let f = i.to_f32() / 10.0
+        let ang = KNOB_START_RAD + f * KNOB_SWEEP_RAD
+        let lit = f <= t + 0.02
+        let col = if lit { theme.accent } else { theme.track_bg }
+        let lw = if (i % 5u64) == 0u64 { 1.6 } else { 1.0 }
+        let ro = if (i % 5u64) == 0u64 { r_out } else { r_out - 1.0 }
+        let p0 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * r_in, cy + std.f32.sin(ang) * r_in)
+        let p1 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * ro, cy + std.f32.sin(ang) * ro)
+        c.line(p0, p1, ui.canvas.StrokeStyle { width: lw, ink: col, caps: ui.CAP_ROUND })
+    }
+}
+
+/// Draws a distinct physical knob model (`Skirted`, `KnurledAlu`, `ChickenHead`, `SmoothMatte`).
+pub fn draw_knob_model_canvas(
+    mut c: ui.canvas.Ctx,
+    size: f32,
+    norm: f32,
+    model: KnobModel,
+    theme: HardwareTheme,
+) {
+    let t = clamp_unit(norm)
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let skirt_r = size * 0.33
+    let cap_r = size * 0.25
+    let ang = KNOB_START_RAD + t * KNOB_SWEEP_RAD
+    let center = ui.canvas.Pt.new(cx, cy)
+
+    draw_tick_ring_canvas(mut c, cx, cy, size * 0.37, size * 0.46, t, theme)
+
+    match model {
+        .Skirted => {
+            c.arc(center, skirt_r, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 3.0, ink: ui.Color.srgb(28u8, 30u8, 34u8, 1.0), caps: ui.CAP_ROUND })
+            c.arc(center, cap_r, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.2, ink: theme.cap_rim, caps: ui.CAP_ROUND })
+        }
+        .KnurledAlu => {
+            c.arc(center, skirt_r, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.6, ink: ui.Color.srgb(158u8, 166u8, 176u8, 1.0), caps: ui.CAP_ROUND })
+            c.arc(center, cap_r, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 1.8, ink: ui.Color.srgb(196u8, 200u8, 208u8, 1.0), caps: ui.CAP_ROUND })
+        }
+        .ChickenHead => {
+            c.arc(center, cap_r * 0.95, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.4, ink: theme.cap_rim, caps: ui.CAP_ROUND })
+            let tip = ui.canvas.Pt.new(cx + std.f32.cos(ang) * skirt_r * 1.05, cy + std.f32.sin(ang) * skirt_r * 1.05)
+            c.line(center, tip, ui.canvas.StrokeStyle { width: 4.0, ink: theme.cap_body, caps: ui.CAP_ROUND })
+        }
+        .SmoothMatte => {
+            c.arc(center, skirt_r * 0.94, 0.0, 6.2831853, ui.canvas.StrokeStyle { width: 2.4, ink: theme.cap_body, caps: ui.CAP_ROUND })
+        }
+    }
+
+    // Contained top-left specular sheen arc & high-contrast pointer.
+    c.arc(center, cap_r * 0.82, 3.25, 4.65, ui.canvas.StrokeStyle { width: 1.4, ink: ui.Color.srgb(255u8, 255u8, 255u8, 0.32), caps: ui.CAP_ROUND })
+    let p0 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * cap_r * 0.18, cy + std.f32.sin(ang) * cap_r * 0.18)
+    let p1 = ui.canvas.Pt.new(cx + std.f32.cos(ang) * skirt_r * 0.92, cy + std.f32.sin(ang) * skirt_r * 0.92)
+    c.line(p0, p1, ui.canvas.StrokeStyle { width: 2.0, ink: theme.text_primary, caps: ui.CAP_ROUND })
+}
+
+/// Draws a recessed mixer fader with dB scale ticks & colored cap indicator stripe.
+pub fn draw_db_fader_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    norm: f32,
+    theme: HardwareTheme,
+) {
+    let t = clamp_unit(norm)
+    let cx = w * 0.5
+    let top_y: f32 = 8.0
+    let bot_y = if h > 16.0 { h - 8.0 } else { 9.0 }
+    let ty = bot_y - t * (bot_y - top_y)
+    let tick_st = ui.canvas.StrokeStyle { width: 1.0, ink: ui.Color.srgb(255u8, 255u8, 255u8, 0.35), caps: ui.CAP_ROUND }
+    for i in 0..5u64 {
+        let f = i.to_f32() / 4.0
+        let y = bot_y - f * (bot_y - top_y)
+        c.line(ui.canvas.Pt.new(cx - 12.0, y), ui.canvas.Pt.new(cx - 5.0, y), tick_st)
+        c.line(ui.canvas.Pt.new(cx + 5.0, y), ui.canvas.Pt.new(cx + 12.0, y), tick_st)
+    }
+    c.line(ui.canvas.Pt.new(cx, top_y), ui.canvas.Pt.new(cx, bot_y), ui.canvas.StrokeStyle { width: 4.5, ink: theme.track_bg, caps: ui.CAP_ROUND })
+    c.line(ui.canvas.Pt.new(cx - 10.0, ty), ui.canvas.Pt.new(cx + 10.0, ty), ui.canvas.StrokeStyle { width: 10.0, ink: theme.cap_body, caps: ui.CAP_ROUND })
+    c.line(ui.canvas.Pt.new(cx - 8.0, ty), ui.canvas.Pt.new(cx + 8.0, ty), ui.canvas.StrokeStyle { width: 2.2, ink: theme.accent, caps: ui.CAP_ROUND })
+}

@@ -1,0 +1,80 @@
+namespace sinter_dsp
+
+/// Real-time zero-allocation 3-band stereo mastering EQ over RBJ `Biquad`:
+/// LowShelf (120 Hz) -> Peak (1 kHz) -> HighShelf (6.5 kHz).
+@derive(Copy)
+pub struct ThreeBandEq {
+    pub low_l: Biquad = Biquad {},
+    pub low_r: Biquad = Biquad {},
+    pub mid_l: Biquad = Biquad {},
+    pub mid_r: Biquad = Biquad {},
+    pub high_l: Biquad = Biquad {},
+    pub high_r: Biquad = Biquad {},
+    pub low_freq: f64 = 120.0,
+    pub mid_freq: f64 = 1000.0,
+    pub mid_q: f64 = 0.85,
+    pub high_freq: f64 = 6500.0,
+    pub low_db: f64 = 0.0,
+    pub mid_db: f64 = 0.0,
+    pub high_db: f64 = 0.0,
+    pub sr: f64 = 48000.0,
+}
+
+pub fn ThreeBandEq.new(sample_rate: f64) -> ThreeBandEq {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let eq = ThreeBandEq { sr: sr }
+    eq.set_gains(0.0, 0.0, 0.0)
+    eq
+}
+
+fn clamp_gain_db(db: f64) -> f64 {
+    if db < -18.0 { -18.0 } else if db > 18.0 { 18.0 } else { db }
+}
+
+/// Redesigns filter coefficients while preserving z1/z2 delay state (click-free).
+pub fn ThreeBandEq.set_gains(mut eq: ThreeBandEq, low_db: f64, mid_db: f64, high_db: f64) {
+    eq.low_db = clamp_gain_db(low_db)
+    eq.mid_db = clamp_gain_db(mid_db)
+    eq.high_db = clamp_gain_db(high_db)
+
+    let ll = Biquad.design(.LowShelf, eq.low_freq, 0.707, eq.low_db, eq.sr)
+    ll.z1 = eq.low_l.z1; ll.z2 = eq.low_l.z2; eq.low_l = ll
+    let lr = Biquad.design(.LowShelf, eq.low_freq, 0.707, eq.low_db, eq.sr)
+    lr.z1 = eq.low_r.z1; lr.z2 = eq.low_r.z2; eq.low_r = lr
+
+    let ml = Biquad.design(.Peak, eq.mid_freq, eq.mid_q, eq.mid_db, eq.sr)
+    ml.z1 = eq.mid_l.z1; ml.z2 = eq.mid_l.z2; eq.mid_l = ml
+    let mr = Biquad.design(.Peak, eq.mid_freq, eq.mid_q, eq.mid_db, eq.sr)
+    mr.z1 = eq.mid_r.z1; mr.z2 = eq.mid_r.z2; eq.mid_r = mr
+
+    let hl = Biquad.design(.HighShelf, eq.high_freq, 0.707, eq.high_db, eq.sr)
+    hl.z1 = eq.high_l.z1; hl.z2 = eq.high_l.z2; eq.high_l = hl
+    let hr = Biquad.design(.HighShelf, eq.high_freq, 0.707, eq.high_db, eq.sr)
+    hr.z1 = eq.high_r.z1; hr.z2 = eq.high_r.z2; eq.high_r = hr
+}
+
+pub fn ThreeBandEq.reset(mut eq: ThreeBandEq) {
+    eq.low_l.z1 = 0.0; eq.low_l.z2 = 0.0
+    eq.low_r.z1 = 0.0; eq.low_r.z2 = 0.0
+    eq.mid_l.z1 = 0.0; eq.mid_l.z2 = 0.0
+    eq.mid_r.z1 = 0.0; eq.mid_r.z2 = 0.0
+    eq.high_l.z1 = 0.0; eq.high_l.z2 = 0.0
+    eq.high_r.z1 = 0.0; eq.high_r.z2 = 0.0
+}
+
+pub fn ThreeBandEq.process_frame(mut eq: ThreeBandEq, in_l: f32, in_r: f32) -> (f32, f32) {
+    let l1 = eq.low_l.process_sample(in_l)
+    let l2 = eq.mid_l.process_sample(l1)
+    let l3 = eq.high_l.process_sample(l2)
+    let r1 = eq.low_r.process_sample(in_r)
+    let r2 = eq.mid_r.process_sample(r1)
+    let r3 = eq.high_r.process_sample(r2)
+    (l3, r3)
+}
+
+/// Combined EQ magnitude response in dB at `freq_hz` (for UI curve plotting).
+pub fn ThreeBandEq.magnitude_db(eq: ThreeBandEq, freq_hz: f64) -> f64 {
+    eq.low_l.magnitude_db(freq_hz, eq.sr)
+        + eq.mid_l.magnitude_db(freq_hz, eq.sr)
+        + eq.high_l.magnitude_db(freq_hz, eq.sr)
+}
