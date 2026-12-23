@@ -1,0 +1,154 @@
+namespace sinter_logic
+
+/// Quantization boundary for launching/stopping session clips.
+@derive(Copy, Eq, std.Json)
+pub enum LaunchQuantize {
+    Immediate,
+    Beat,
+    Bar,
+}
+
+/// Lifecycle state of one clip slot in a session grid.
+@derive(Copy, Eq, std.Json)
+pub enum SlotState {
+    Empty,
+    Stopped,
+    QueuedPlay,
+    Playing,
+    QueuedStop,
+}
+
+/// Transition event emitted by `SessionGrid` when a clip starts or stops.
+@derive(Copy, Eq)
+pub enum SessionEvent {
+    ClipStarted { track: u32, scene: u32 },
+    ClipStopped { track: u32, scene: u32 },
+}
+
+/// Ableton-style tracks × scenes quantized clip launch matrix.
+pub struct SessionGrid {
+    pub num_tracks: u32,
+    pub num_scenes: u32,
+    pub quantize: LaunchQuantize = .Bar,
+    /// Flattened `num_tracks * num_scenes` slot states (index = track * num_scenes + scene).
+    pub slots: Vec<SlotState>,
+}
+
+pub fn SessionGrid.new(num_tracks: u32, num_scenes: u32, quantize: LaunchQuantize) -> SessionGrid {
+    let total = num_tracks.to_u64() * num_scenes.to_u64()
+    let slots = Vec.with_capacity<SlotState>(total)
+    for _ in 0..total {
+        slots.push(.Empty)
+    }
+    SessionGrid {
+        num_tracks: num_tracks,
+        num_scenes: num_scenes,
+        quantize: quantize,
+        slots: move slots,
+    }
+}
+
+fn slot_idx(g: SessionGrid, track: u32, scene: u32) -> u64 {
+    track.to_u64() * g.num_scenes.to_u64() + scene.to_u64()
+}
+
+pub fn SessionGrid.in_bounds(g: SessionGrid, track: u32, scene: u32) -> bool {
+    track < g.num_tracks && scene < g.num_scenes
+}
+
+pub fn SessionGrid.set_has_clip(mut g: SessionGrid, track: u32, scene: u32, has_clip: bool) {
+    if !g.in_bounds(track, scene) {
+        return
+    }
+    let idx = slot_idx(g, track, scene)
+    g.slots[idx] = if has_clip { .Stopped } else { .Empty }
+}
+
+pub fn SessionGrid.slot_state(g: SessionGrid, track: u32, scene: u32) -> SlotState {
+    if !g.in_bounds(track, scene) {
+        return .Empty
+    }
+    g.slots[slot_idx(g, track, scene)]
+}
+
+/// Triggers a single clip slot according to `g.quantize`.
+pub fn SessionGrid.trigger_slot(mut g: SessionGrid, track: u32, scene: u32) -> Vec<SessionEvent> {
+    let events = Vec.new<SessionEvent>()
+    if !g.in_bounds(track, scene) {
+        return events
+    }
+    let target = slot_idx(g, track, scene)
+    if g.slots[target] == .Empty {
+        return events
+    }
+    if g.quantize == .Immediate {
+        for s in 0..g.num_scenes {
+            let idx = slot_idx(g, track, s)
+            if s != scene && g.slots[idx] == .Playing {
+                g.slots[idx] = .Stopped
+                events.push(SessionEvent.ClipStopped { track: track, scene: s })
+            }
+        }
+        g.slots[target] = .Playing
+        events.push(SessionEvent.ClipStarted { track: track, scene: scene })
+    } else {
+        // Clear any other queued play on the same track.
+        for s in 0..g.num_scenes {
+            let idx = slot_idx(g, track, s)
+            if s != scene && g.slots[idx] == .QueuedPlay {
+                g.slots[idx] = .Stopped
+            }
+        }
+        g.slots[target] = .QueuedPlay
+    }
+    events
+}
+
+/// Triggers an entire scene row across all tracks.
+pub fn SessionGrid.trigger_scene(mut g: SessionGrid, scene: u32) -> Vec<SessionEvent> {
+    let events = Vec.new<SessionEvent>()
+    for t in 0..g.num_tracks {
+        let evs = g.trigger_slot(t, scene)
+        for k in 0..evs.len() {
+            events.push(evs[k])
+        }
+    }
+    events
+}
+
+/// Commits queued launches/stops when a beat or bar quantization boundary is reached.
+pub fn SessionGrid.advance_boundary(mut g: SessionGrid, is_beat: bool, is_bar: bool) -> Vec<SessionEvent> {
+    let events = Vec.new<SessionEvent>()
+    let fire = match g.quantize {
+        .Immediate => true,
+        .Beat => is_beat || is_bar,
+        .Bar => is_bar,
+    }
+    if !fire {
+        return events
+    }
+    for t in 0..g.num_tracks {
+        let queued_play: Option<u32> = .None
+        for s in 0..g.num_scenes {
+            let idx = slot_idx(g, t, s)
+            if g.slots[idx] == .QueuedPlay {
+                queued_play = .Some(s)
+            } else if g.slots[idx] == .QueuedStop {
+                g.slots[idx] = .Stopped
+                events.push(SessionEvent.ClipStopped { track: t, scene: s })
+            }
+        }
+        if queued_play is .Some(qs) {
+            for s in 0..g.num_scenes {
+                let idx = slot_idx(g, t, s)
+                if s != qs && g.slots[idx] == .Playing {
+                    g.slots[idx] = .Stopped
+                    events.push(SessionEvent.ClipStopped { track: t, scene: s })
+                }
+            }
+            g.slots[slot_idx(g, t, qs)] = .Playing
+            events.push(SessionEvent.ClipStarted { track: t, scene: qs })
+        }
+    }
+    events
+}

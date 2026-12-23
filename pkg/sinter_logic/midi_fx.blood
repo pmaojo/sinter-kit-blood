@@ -1,0 +1,109 @@
+namespace sinter_logic
+
+/// Note event flowing through a MIDI FX chain.
+@derive(Copy)
+pub struct FxNote {
+    pub pitch: u8,
+    pub velocity: f32,
+    pub delay_beats: f64 = 0.0,
+    pub duration_beats: f64 = 0.5,
+}
+
+/// Single composable MIDI FX stage.
+@derive(Copy, Eq)
+pub enum MidiFx {
+    Transpose { semitones: i8 },
+    ScaleQuantize { scale: Scale },
+    VelocityClamp { min_vel: u8, max_vel: u8 },
+    ChordTriad { quality: ChordQuality },
+    Echo { repeats: u8, delay_quarter_steps: u8 },
+}
+
+fn clamp_midi(raw: i64) -> u8 {
+    if raw < 0 { 0u8 } else if raw > 127 { 127u8 } else { raw.to_u8() }
+}
+
+/// Applies one `MidiFx` stage to a batch of `FxNote`s.
+pub fn apply_midi_fx(fx: MidiFx, input: [FxNote]) -> Vec<FxNote> {
+    let out = Vec.new<FxNote>()
+    for i in 0..input.len() {
+        let n = input[i]
+        match fx {
+            .Transpose { semitones } => {
+                out.push(FxNote {
+                    pitch: clamp_midi(n.pitch.to_i64() + semitones.to_i64()),
+                    velocity: n.velocity,
+                    delay_beats: n.delay_beats,
+                    duration_beats: n.duration_beats,
+                })
+            }
+            .ScaleQuantize { scale } => {
+                out.push(FxNote {
+                    pitch: scale.quantize_note(n.pitch),
+                    velocity: n.velocity,
+                    delay_beats: n.delay_beats,
+                    duration_beats: n.duration_beats,
+                })
+            }
+            .VelocityClamp { min_vel, max_vel } => {
+                let lo = min_vel.to_f32() / 127.0
+                let hi = max_vel.to_f32() / 127.0
+                let v = if n.velocity < lo { lo } else if n.velocity > hi { hi } else { n.velocity }
+                out.push(FxNote {
+                    pitch: n.pitch,
+                    velocity: v,
+                    delay_beats: n.delay_beats,
+                    duration_beats: n.duration_beats,
+                })
+            }
+            .ChordTriad { quality } => {
+                let tones = build_chord(n.pitch, quality)
+                for k in 0..tones.len() {
+                    out.push(FxNote {
+                        pitch: tones[k],
+                        velocity: n.velocity,
+                        delay_beats: n.delay_beats,
+                        duration_beats: n.duration_beats,
+                    })
+                }
+            }
+            .Echo { repeats, delay_quarter_steps } => {
+                let step_beats = delay_quarter_steps.to_f64() * 0.25
+                let total = repeats.to_u64() + 1u64
+                let vel = n.velocity
+                for r in 0..total {
+                    out.push(FxNote {
+                        pitch: n.pitch,
+                        velocity: vel,
+                        delay_beats: n.delay_beats + r.to_f64() * step_beats,
+                        duration_beats: n.duration_beats,
+                    })
+                    vel = vel * 0.65
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Ordered MIDI FX chain applied sequentially to incoming notes.
+pub struct MidiFxChain {
+    pub stages: Vec<MidiFx>,
+}
+
+pub fn MidiFxChain.new() -> MidiFxChain {
+    MidiFxChain { stages: Vec.new<MidiFx>() }
+}
+
+pub fn MidiFxChain.push(mut chain: MidiFxChain, fx: MidiFx) {
+    chain.stages.push(fx)
+}
+
+pub fn MidiFxChain.process(chain: MidiFxChain, note: FxNote) -> Vec<FxNote> {
+    let cur = Vec.new<FxNote>()
+    cur.push(note)
+    for i in 0..chain.stages.len() {
+        cur = apply_midi_fx(chain.stages[i], cur.view_of())
+    }
+    cur
+}

@@ -1,0 +1,152 @@
+namespace sinter_logic
+
+/// DAW automation read/record mode.
+@derive(Copy, Eq, std.Json)
+pub enum AutomationMode {
+    Off,
+    Read,
+    Touch,
+    Latch,
+    Write,
+}
+
+/// Evaluates an `AutomationLane` at musical position `beat` using piecewise-linear interpolation.
+pub fn eval_automation_lane(lane: AutomationLane, beat: f64) -> Option<f32> {
+    let n = lane.points.len()
+    if n == 0u64 {
+        return .None
+    }
+    if beat <= lane.points[0].beat {
+        return .Some(lane.points[0].value)
+    }
+    if beat >= lane.points[n - 1u64].beat {
+        return .Some(lane.points[n - 1u64].value)
+    }
+    for i in 0..(n - 1u64) {
+        let a = lane.points[i]
+        let b = lane.points[i + 1u64]
+        if beat >= a.beat && beat <= b.beat {
+            let span = b.beat - a.beat
+            if span <= 0.0000001 {
+                return .Some(b.value)
+            }
+            let t = ((beat - a.beat) / span).to_f32()
+            return .Some(a.value + (b.value - a.value) * t)
+        }
+    }
+    .Some(lane.points[n - 1u64].value)
+}
+
+/// Inserts or updates a breakpoint in `lane` keeping points sorted by `beat`.
+pub fn upsert_automation_point(mut lane: AutomationLane, beat: f64, value: f32) {
+    let pt = AutomationPoint { beat: beat, value: value }
+    for i in 0..lane.points.len() {
+        let diff = lane.points[i].beat - beat
+        let ad = if diff < 0.0 { -diff } else { diff }
+        if ad < 0.0001 {
+            lane.points[i] = pt
+            return
+        }
+    }
+    let out = Vec.with_capacity<AutomationPoint>(lane.points.len() + 1u64)
+    let inserted = false
+    for i in 0..lane.points.len() {
+        if !inserted && beat < lane.points[i].beat {
+            out.push(pt)
+            inserted = true
+        }
+        out.push(lane.points[i])
+    }
+    if !inserted {
+        out.push(pt)
+    }
+    lane.points = move out
+}
+
+/// Stateful automation recorder implementing `Read`, `Touch`, `Latch`, and `Write`.
+@derive(Copy)
+pub struct AutomationPlayer {
+    pub mode: AutomationMode = .Read,
+    pub latched: bool = false,
+    pub latched_value: f32 = 0.0,
+}
+
+pub fn AutomationPlayer.new(mode: AutomationMode) -> AutomationPlayer {
+    AutomationPlayer { mode: mode, latched: false, latched_value: 0.0 }
+}
+
+/// Processes one control tick at `beat`: writes to `lane` if armed and returns the effective value.
+pub fn AutomationPlayer.step(
+    mut ap: AutomationPlayer,
+    mut lane: AutomationLane,
+    beat: f64,
+    manual_value: f32,
+    touched: bool,
+) -> Option<f32> {
+    match ap.mode {
+        .Off => .None,
+        .Read => eval_automation_lane(lane, beat),
+        .Touch => {
+            if touched {
+                upsert_automation_point(mut lane, beat, manual_value)
+                .Some(manual_value)
+            } else {
+                eval_automation_lane(lane, beat)
+            }
+        }
+        .Latch => {
+            if touched {
+                ap.latched = true
+                ap.latched_value = manual_value
+            }
+            if ap.latched {
+                upsert_automation_point(mut lane, beat, ap.latched_value)
+                .Some(ap.latched_value)
+            } else {
+                eval_automation_lane(lane, beat)
+            }
+        }
+        .Write => {
+            upsert_automation_point(mut lane, beat, manual_value)
+            .Some(manual_value)
+        }
+    }
+}
+
+/// Anchor mapping a musical beat to an exact audio sample frame.
+@derive(Copy, std.Json)
+pub struct WarpMarker {
+    pub beat: f64,
+    pub sample: u64,
+}
+
+/// Maps `beat` to an audio sample index using sorted `WarpMarker`s, falling back to `tempo`.
+pub fn warp_beat_to_sample(beat: f64, markers: [WarpMarker], tempo: Tempo, sample_rate: f64) -> u64 {
+    let n = markers.len()
+    if n < 2u64 {
+        return MusicalPosition { beats: beat }.to_samples(tempo, sample_rate)
+    }
+    if beat <= markers[0].beat {
+        return markers[0].sample
+    }
+    if beat >= markers[n - 1u64].beat {
+        let last = markers[n - 1u64]
+        let extra = (beat - last.beat) * tempo.samples_per_beat(sample_rate)
+        return last.sample + (if extra > 0.0 { extra.to_u64() } else { 0u64 })
+    }
+    for i in 0..(n - 1u64) {
+        let a = markers[i]
+        let b = markers[i + 1u64]
+        if beat >= a.beat && beat <= b.beat {
+            let span = b.beat - a.beat
+            if span <= 0.0000001 {
+                return b.sample
+            }
+            let frac = (beat - a.beat) / span
+            let ds = b.sample.to_f64() - a.sample.to_f64()
+            let res = a.sample.to_f64() + ds * frac
+            return if res > 0.0 { res.to_u64() } else { 0u64 }
+        }
+    }
+    markers[n - 1u64].sample
+}

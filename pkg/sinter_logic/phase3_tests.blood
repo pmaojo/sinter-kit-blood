@@ -1,0 +1,143 @@
+namespace sinter_logic
+
+test "scale quantization and diatonic chords" {
+    let c_maj = Scale { root: 0, kind: .Major }
+    assert c_maj.contains(60)
+    assert !c_maj.contains(61)
+    assert c_maj.quantize_note(61) == 60
+
+    let triad = diatonic_chord(c_maj, 5, 0, false)
+    assert triad.len() == 3
+    assert triad[0] == 60 && triad[1] == 64 && triad[2] == 67
+
+    let g_dom = build_chord(43, .Major)
+    let led = voice_lead(triad.view_of(), g_dom.view_of())
+    assert led.len() == 3
+    // Voice-led G major should stay clustered around C4 (60..67), not down at G2 (43).
+    assert led[0] >= 55 && led[0] <= 71
+}
+
+test "euclidean rhythm distributes exact pulse count" {
+    let pat = euclidean(5u64, 16u64)
+    assert pat.len() == 16u64
+    let hits: u64 = 0
+    for i in 0..pat.len() {
+        if pat[i] {
+            hits = hits + 1u64
+        }
+    }
+    assert hits == 5u64
+}
+
+test "polymeter sequencer and conditional steps" {
+    let t1 = StepSequencer.new(3u64)
+    t1.steps[0] = Step { active: true, pitch: 36, condition: .Always }
+    let t2 = StepSequencer.new(4u64)
+    t2.steps[0] = Step { active: true, pitch: 42, condition: .EveryN { n: 2, offset: 0 } }
+
+    let poly = PolymeterSequencer.new()
+    poly.add_track(move t1)
+    poly.add_track(move t2)
+
+    let h0 = poly.tick_all()
+    assert h0.len() == 2u64
+    let h1 = poly.tick_all()
+    assert h1.len() == 0u64
+    let h2 = poly.tick_all()
+    assert h2.len() == 0u64
+    let h3 = poly.tick_all()
+    assert h3.len() == 1u64
+    assert h3[0].step.pitch == 36
+}
+
+test "arpeggiator up-down and clock divider" {
+    let held: Vec<u8> = [60, 64, 67]
+    let arp = Arpeggiator.new(.UpDown)
+    assert arp.next_note(held.view_of()) == .Some(60)
+    assert arp.next_note(held.view_of()) == .Some(64)
+    assert arp.next_note(held.view_of()) == .Some(67)
+    assert arp.next_note(held.view_of()) == .Some(64)
+
+    let cd = ClockDivider { divisor: 3u32, counter: 0u32 }
+    assert cd.tick()
+    assert !cd.tick()
+    assert !cd.tick()
+    assert cd.tick()
+}
+
+test "midi fx chain transpose + chord + echo" {
+    let chain = MidiFxChain.new()
+    chain.push(MidiFx.Transpose { semitones: 2 })
+    chain.push(MidiFx.ChordTriad { quality: .Minor })
+    chain.push(MidiFx.Echo { repeats: 1, delay_quarter_steps: 2 })
+    let out = chain.process(FxNote { pitch: 60, velocity: 0.9 })
+    // 3 chord tones * (1 original + 1 echo) = 6 notes.
+    assert out.len() == 6u64
+    assert out[0].pitch == 62
+    assert out[1].delay_beats > 0.49 && out[1].delay_beats < 0.51
+}
+
+test "automation touch/latch and warp markers" {
+    let lane = AutomationLane { param: sinter_protocol.ParamId.new(1), points: [] }
+    let ap = AutomationPlayer.new(.Latch)
+    let _ = ap.step(mut lane, 0.0, 0.25, true)
+    let v = ap.step(mut lane, 2.0, 0.99, false)
+    if v is .Some(val) {
+        assert val > 0.24 && val < 0.26
+    } else {
+        assert false
+    }
+    assert lane.points.len() == 2u64
+
+    let markers: Vec<WarpMarker> = [
+        WarpMarker { beat: 0.0, sample: 0u64 },
+        WarpMarker { beat: 4.0, sample: 100000u64 },
+    ]
+    let mid = warp_beat_to_sample(2.0, markers.view_of(), Tempo.new(120.0), 48000.0)
+    assert mid == 50000u64
+}
+
+test "session grid quantized bar launch stops previous clip on track" {
+    let g = SessionGrid.new(2u32, 2u32, .Bar)
+    g.set_has_clip(0, 0, true)
+    g.set_has_clip(0, 1, true)
+    g.set_has_clip(1, 0, true)
+
+    let _ = g.trigger_scene(0)
+    assert g.slot_state(0, 0) == .QueuedPlay
+    let beat_evs = g.advance_boundary(true, false)
+    assert beat_evs.len() == 0u64
+
+    let bar_evs = g.advance_boundary(true, true)
+    assert bar_evs.len() == 2u64
+    assert g.slot_state(0, 0) == .Playing
+
+    let _ = g.trigger_slot(0, 1)
+    let swap_evs = g.advance_boundary(true, true)
+    assert swap_evs.len() == 2u64
+    assert g.slot_state(0, 0) == .Stopped
+    assert g.slot_state(0, 1) == .Playing
+}
+
+test "sample edit dc removal, normalize, fade, and slicing" {
+    let buf: Vec<f32> = [0.6, 0.4, 0.6, 0.4]
+    remove_dc(mut buf.items.slice_mut(0, 4))
+    assert buf[0] > 0.09 && buf[0] < 0.11
+    assert buf[1] < -0.09 && buf[1] > -0.11
+
+    normalize(mut buf.items.slice_mut(0, 4), 1.0)
+    assert buf[0] > 0.99 && buf[0] < 1.01
+
+    let slices = slice_equal(1000u64, 4u64)
+    assert slices.len() == 4u64
+    assert slices[0].start == 0u64 && slices[0].end == 250u64
+    assert slices[3].end == 1000u64
+}
+
+test "property: scale quantize always lands in scale" (seed: u64, mut t: std.Tape) {
+    let sc = Scale { root: (t.pick(12)).to_u8(), kind: .PentatonicMinor }
+    let note = (t.pick(128)).to_u8()
+    let q = sc.quantize_note(note)
+    assert q <= 127u8
+    assert sc.contains(q)
+}

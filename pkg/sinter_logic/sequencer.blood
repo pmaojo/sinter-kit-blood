@@ -1,0 +1,203 @@
+namespace sinter_logic
+
+/// Conditional trigger rule for a sequencer step (Elektron-style).
+@derive(Copy, Eq, std.Json)
+pub enum StepCondition {
+    Always,
+    EveryN { n: u8, offset: u8 },
+    FirstOnly,
+    NotFirst,
+}
+
+/// Evaluates whether a condition fires on 0-based `cycle_index`.
+pub fn StepCondition.matches(cond: StepCondition, cycle_index: u64) -> bool {
+    match cond {
+        .Always => true,
+        .FirstOnly => cycle_index == 0u64,
+        .NotFirst => cycle_index > 0u64,
+        .EveryN { n, offset } => {
+            let period = if n == 0u8 { 1u64 } else { n.to_u64() }
+            (cycle_index % period) == (offset.to_u64() % period)
+        }
+    }
+}
+
+/// Single step in a hardware step sequencer.
+@derive(Copy, std.Json)
+pub struct Step {
+    pub active: bool = false,
+    pub pitch: u8 = 60,
+    pub velocity: f32 = 0.85,
+    pub gate: f32 = 0.5,
+    pub condition: StepCondition = .Always,
+}
+
+/// Generates a Bjorklund Euclidean rhythm with `pulses` hits distributed across `steps`.
+pub fn euclidean(pulses: u64, steps: u64) -> Vec<bool> {
+    let out = Vec.with_capacity<bool>(steps)
+    if steps == 0u64 {
+        return out
+    }
+    let k = if pulses > steps { steps } else { pulses }
+    if k == 0u64 {
+        for _ in 0..steps {
+            out.push(false)
+        }
+        return out
+    }
+    let prev_bucket: u64 = steps
+    for i in 0..steps {
+        let bucket = (i * k) / steps
+        if i == 0u64 || bucket != prev_bucket {
+            out.push(true)
+        } else {
+            out.push(false)
+        }
+        prev_bucket = bucket
+    }
+    out
+}
+
+/// Single-track step sequencer with independent step length.
+@derive(std.Json)
+pub struct StepSequencer {
+    pub steps: Vec<Step>,
+    pub cursor: u64 = 0,
+    pub cycle: u64 = 0,
+}
+
+pub fn StepSequencer.new(length: u64) -> StepSequencer {
+    let cap = if length == 0u64 { 16u64 } else { length }
+    let st = Vec.with_capacity<Step>(cap)
+    for _ in 0..cap {
+        st.push(Step {})
+    }
+    StepSequencer { steps: move st, cursor: 0, cycle: 0 }
+}
+
+/// Advances the sequencer by one step, returning the triggered `Step` if active and condition holds.
+pub fn StepSequencer.tick(mut seq: StepSequencer) -> Option<Step> {
+    let len = seq.steps.len()
+    if len == 0u64 {
+        return .None
+    }
+    let idx = seq.cursor % len
+    let st = seq.steps[idx]
+    let cyc = seq.cycle
+    seq.cursor = seq.cursor + 1u64
+    if seq.cursor >= len {
+        seq.cursor = 0u64
+        seq.cycle = seq.cycle + 1u64
+    }
+    if st.active && st.condition.matches(cyc) {
+        .Some(st)
+    } else {
+        .None
+    }
+}
+
+/// Trigger emitted by one track inside a `PolymeterSequencer`.
+@derive(Copy)
+pub struct TrackTrigger {
+    pub track_index: u32,
+    pub step: Step,
+}
+
+/// Multi-track polymetric sequencer where each track wraps at its own step length.
+pub struct PolymeterSequencer {
+    pub tracks: Vec<StepSequencer>,
+}
+
+pub fn PolymeterSequencer.new() -> PolymeterSequencer {
+    PolymeterSequencer { tracks: Vec.new<StepSequencer>() }
+}
+
+pub fn PolymeterSequencer.add_track(mut p: PolymeterSequencer, move seq: StepSequencer) {
+    p.tracks.push(move seq)
+}
+
+pub fn PolymeterSequencer.tick_all(mut p: PolymeterSequencer) -> Vec<TrackTrigger> {
+    let hits = Vec.new<TrackTrigger>()
+    for i in 0..p.tracks.len() {
+        if p.tracks[i].tick() is .Some(st) {
+            hits.push(TrackTrigger { track_index: i.to_u32(), step: st })
+        }
+    }
+    hits
+}
+
+/// Arpeggiator playback order.
+@derive(Copy, Eq, std.Json)
+pub enum ArpMode {
+    Up,
+    Down,
+    UpDown,
+}
+
+/// Deterministic arpeggiator over a sorted slice of held MIDI notes.
+@derive(Copy)
+pub struct Arpeggiator {
+    pub mode: ArpMode = .Up,
+    pub index: u64 = 0,
+    pub ascending: bool = true,
+}
+
+pub fn Arpeggiator.new(mode: ArpMode) -> Arpeggiator {
+    Arpeggiator { mode: mode, index: 0, ascending: true }
+}
+
+pub fn Arpeggiator.next_note(mut arp: Arpeggiator, held: [u8]) -> Option<u8> {
+    let n = held.len()
+    if n == 0u64 {
+        return .None
+    }
+    if n == 1u64 {
+        return .Some(held[0])
+    }
+    let idx = arp.index % n
+    let note = match arp.mode {
+        .Up => {
+            arp.index = (idx + 1u64) % n
+            held[idx]
+        }
+        .Down => {
+            let rev = (n - 1u64) - idx
+            arp.index = (idx + 1u64) % n
+            held[rev]
+        }
+        .UpDown => {
+            let out = held[idx]
+            if arp.ascending {
+                if idx + 1u64 >= n {
+                    arp.ascending = false
+                    arp.index = n - 2u64
+                } else {
+                    arp.index = idx + 1u64
+                }
+            } else {
+                if idx == 0u64 {
+                    arp.ascending = true
+                    arp.index = 1u64
+                } else {
+                    arp.index = idx - 1u64
+                }
+            }
+            out
+        }
+    }
+    .Some(note)
+}
+
+/// Integer clock divider firing once every `divisor` pulses.
+@derive(Copy)
+pub struct ClockDivider {
+    pub divisor: u32 = 1,
+    pub counter: u32 = 0,
+}
+
+pub fn ClockDivider.tick(mut cd: ClockDivider) -> bool {
+    let div = if cd.divisor == 0u32 { 1u32 } else { cd.divisor }
+    let fire = cd.counter == 0u32
+    cd.counter = (cd.counter + 1u32) % div
+    fire
+}

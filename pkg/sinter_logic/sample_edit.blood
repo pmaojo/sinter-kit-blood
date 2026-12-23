@@ -1,0 +1,121 @@
+namespace sinter_logic
+
+/// Half-open sample range `[start, end)` inside an audio buffer.
+@derive(Copy, Eq, std.Json)
+pub struct SampleRegion {
+    pub start: u64,
+    pub end: u64,
+}
+
+/// Removes DC offset in-place by subtracting the buffer mean.
+pub fn remove_dc(mut buf: [f32]) {
+    let n = buf.len()
+    if n == 0u64 {
+        return
+    }
+    let sum: f64 = 0.0
+    for i in 0..n {
+        sum = sum + buf[i].to_f64()
+    }
+    let mean = (sum / n.to_f64()).to_f32()
+    for i in 0..n {
+        buf[i] = buf[i] - mean
+    }
+}
+
+/// Peak-normalizes `buf` in-place to `target_peak` (e.g. 0.95).
+pub fn normalize(mut buf: [f32], target_peak: f32) {
+    let peak: f32 = 0.0
+    for i in 0..buf.len() {
+        let a = if buf[i] < 0.0 { -buf[i] } else { buf[i] }
+        if a > peak {
+            peak = a
+        }
+    }
+    if peak <= 0.000001 || target_peak <= 0.0 {
+        return
+    }
+    let gain = target_peak / peak
+    for i in 0..buf.len() {
+        buf[i] = buf[i] * gain
+    }
+}
+
+/// Applies a linear fade-in over the first `frames` samples.
+pub fn fade_in(mut buf: [f32], frames: u64) {
+    let n = if frames < buf.len() { frames } else { buf.len() }
+    if n == 0u64 {
+        return
+    }
+    let nf = n.to_f32()
+    for i in 0..n {
+        buf[i] = buf[i] * (i.to_f32() / nf)
+    }
+}
+
+/// Applies a linear fade-out over the last `frames` samples.
+pub fn fade_out(mut buf: [f32], frames: u64) {
+    let len = buf.len()
+    let n = if frames < len { frames } else { len }
+    if n == 0u64 {
+        return
+    }
+    let start = len - n
+    let nf = n.to_f32()
+    for i in 0..n {
+        let g = (n - 1u64 - i).to_f32() / nf
+        buf[start + i] = buf[start + i] * g
+    }
+}
+
+/// Reverses `buf` in-place.
+pub fn reverse(mut buf: [f32]) {
+    let len = buf.len()
+    let half = len / 2u64
+    for i in 0..half {
+        let j = len - 1u64 - i
+        let tmp = buf[i]
+        buf[i] = buf[j]
+        buf[j] = tmp
+    }
+}
+
+/// Finds the sample index nearest to `index` where the waveform crosses zero.
+pub fn nearest_zero_crossing(buf: [f32], index: u64, search_radius: u64) -> u64 {
+    let len = buf.len()
+    if len < 2u64 {
+        return 0u64
+    }
+    let center = if index >= len { len - 1u64 } else { index }
+    let best = center
+    let best_dist: u64 = search_radius + 1u64
+
+    let lo = if center > search_radius { center - search_radius } else { 1u64 }
+    let hi = if center + search_radius < len { center + search_radius } else { len - 1u64 }
+    for i in lo..(hi + 1u64) {
+        let prev = buf[i - 1u64]
+        let cur = buf[i]
+        if (prev <= 0.0 && cur >= 0.0) || (prev >= 0.0 && cur <= 0.0) {
+            let d = if i > center { i - center } else { center - i }
+            if d < best_dist {
+                best_dist = d
+                best = i
+            }
+        }
+    }
+    best
+}
+
+/// Slices a buffer of `total_frames` into `count` equal contiguous `SampleRegion`s.
+pub fn slice_equal(total_frames: u64, count: u64) -> Vec<SampleRegion> {
+    let out = Vec.new<SampleRegion>()
+    if count == 0u64 || total_frames == 0u64 {
+        return out
+    }
+    for i in 0..count {
+        let start = (i * total_frames) / count
+        let end = ((i + 1u64) * total_frames) / count
+        out.push(SampleRegion { start: start, end: end })
+    }
+    out
+}

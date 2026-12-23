@@ -1,0 +1,167 @@
+namespace sinter_logic
+
+/// Musical scale definitions (semitone intervals within an octave).
+@derive(Copy, Eq, std.Json)
+pub enum ScaleKind {
+    Major,
+    NaturalMinor,
+    HarmonicMinor,
+    Dorian,
+    Phrygian,
+    Lydian,
+    Mixolydian,
+    PentatonicMajor,
+    PentatonicMinor,
+    Blues,
+    Chromatic,
+}
+
+/// Musical scale anchored to a root pitch class (0 = C .. 11 = B).
+@derive(Copy, Eq, std.Json)
+pub struct Scale {
+    pub root: u8 = 0,
+    pub kind: ScaleKind = .Major,
+}
+
+/// Returns the semitone intervals of `kind` within one octave.
+pub fn scale_intervals(kind: ScaleKind) -> Vec<u8> {
+    match kind {
+        .Major => [0, 2, 4, 5, 7, 9, 11],
+        .NaturalMinor => [0, 2, 3, 5, 7, 8, 10],
+        .HarmonicMinor => [0, 2, 3, 5, 7, 8, 11],
+        .Dorian => [0, 2, 3, 5, 7, 9, 10],
+        .Phrygian => [0, 1, 3, 5, 7, 8, 10],
+        .Lydian => [0, 2, 4, 6, 7, 9, 11],
+        .Mixolydian => [0, 2, 4, 5, 7, 9, 10],
+        .PentatonicMajor => [0, 2, 4, 7, 9],
+        .PentatonicMinor => [0, 3, 5, 7, 10],
+        .Blues => [0, 3, 5, 6, 7, 10],
+        .Chromatic => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    }
+}
+
+/// Checks if MIDI pitch `midi` belongs to `scale`.
+pub fn Scale.contains(s: Scale, midi: u8) -> bool {
+    let root = s.root % 12u8
+    let pc = (midi + 12u8 - root) % 12u8
+    let ivs = scale_intervals(s.kind)
+    for i in 0..ivs.len() {
+        if ivs[i] == pc {
+            return true
+        }
+    }
+    false
+}
+
+/// Quantizes a MIDI note (0..=127) to the nearest pitch inside `scale`.
+pub fn Scale.quantize_note(s: Scale, midi: u8) -> u8 {
+    let clamped = if midi > 127u8 { 127u8 } else { midi }
+    if s.contains(clamped) {
+        return clamped
+    }
+    for d in 1..12u8 {
+        if clamped >= d && s.contains(clamped - d) {
+            return clamped - d
+        }
+        if clamped + d <= 127u8 && s.contains(clamped + d) {
+            return clamped + d
+        }
+    }
+    clamped
+}
+
+/// Maps a 0-based scale `degree` and `octave` (C4 = octave 5, MIDI 60) to a MIDI note.
+pub fn Scale.degree_to_midi(s: Scale, octave: i32, degree: i32) -> u8 {
+    let ivs = scale_intervals(s.kind)
+    let len = ivs.len().to_i64()
+    if len == 0 {
+        return 60u8
+    }
+    let d64 = degree.to_i64()
+    let mut_oct = octave.to_i64()
+    let q = if d64 >= 0 { d64 / len } else { (d64 - len + 1) / len }
+    let rem = (d64 - q * len).to_u64()
+    let raw = (mut_oct + q) * 12 + (s.root % 12u8).to_i64() + ivs[rem].to_i64()
+    if raw < 0 { 0u8 } else if raw > 127 { 127u8 } else { raw.to_u8() }
+}
+
+/// Chord quality presets.
+@derive(Copy, Eq, std.Json)
+pub enum ChordQuality {
+    Major,
+    Minor,
+    Diminished,
+    Augmented,
+    Maj7,
+    Min7,
+    Dom7,
+    Sus2,
+    Sus4,
+}
+
+/// Builds a chord as MIDI note numbers starting at `root_midi`.
+pub fn build_chord(root_midi: u8, quality: ChordQuality) -> Vec<u8> {
+    let offsets: Vec<u8> = match quality {
+        .Major => [0, 4, 7],
+        .Minor => [0, 3, 7],
+        .Diminished => [0, 3, 6],
+        .Augmented => [0, 4, 8],
+        .Maj7 => [0, 4, 7, 11],
+        .Min7 => [0, 3, 7, 10],
+        .Dom7 => [0, 4, 7, 10],
+        .Sus2 => [0, 2, 7],
+        .Sus4 => [0, 5, 7],
+    }
+    let out = Vec.with_capacity<u8>(offsets.len())
+    for i in 0..offsets.len() {
+        let n = root_midi.to_u64() + offsets[i].to_u64()
+        out.push(if n > 127u64 { 127u8 } else { n.to_u8() })
+    }
+    out
+}
+
+/// Builds a diatonic triad (or 7th chord when `seventh` is true) on 0-based `degree`.
+pub fn diatonic_chord(s: Scale, octave: i32, degree: i32, seventh: bool) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(if seventh { 4u64 } else { 3u64 })
+    out.push(s.degree_to_midi(octave, degree))
+    out.push(s.degree_to_midi(octave, degree + 2))
+    out.push(s.degree_to_midi(octave, degree + 4))
+    if seventh {
+        out.push(s.degree_to_midi(octave, degree + 6))
+    }
+    out
+}
+
+/// Shifts each tone of `next_chord` by octaves to minimize distance from `prev_chord`'s centroid.
+pub fn voice_lead(prev_chord: [u8], next_chord: [u8]) -> Vec<u8> {
+    let out = Vec.with_capacity<u8>(next_chord.len())
+    if prev_chord.len() == 0 {
+        for i in 0..next_chord.len() {
+            out.push(next_chord[i])
+        }
+        return out
+    }
+    let sum: i64 = 0
+    for i in 0..prev_chord.len() {
+        sum = sum + prev_chord[i].to_i64()
+    }
+    let center = sum / prev_chord.len().to_i64()
+
+    for i in 0..next_chord.len() {
+        let best = next_chord[i].to_i64()
+        let pc = best % 12
+        let best_dist: i64 = 999
+        for oct in 0..11i64 {
+            let cand = oct * 12 + pc
+            if cand >= 0 && cand <= 127 {
+                let d = if cand > center { cand - center } else { center - cand }
+                if d < best_dist {
+                    best_dist = d
+                    best = cand
+                }
+            }
+        }
+        out.push(best.to_u8())
+    }
+    out
+}
