@@ -53,6 +53,7 @@ pub struct GlitchRack {
     pub division_beats: f64 = 0.25,
     pub tape_stop_ms: f32 = 420.0,
     pub lofi_bits: f32 = 5.0,
+    pub lofi_levels: f32 = 16.0,
     pub lofi_hold: u32 = 4,
     pub lofi_counter: u32 = 0,
     pub lofi_last_l: f32 = 0.0,
@@ -122,9 +123,13 @@ pub fn GlitchRack.reset(mut g: GlitchRack) {
     g.prev_mask = 0u32
 }
 
-fn quantize_sample(x: f32, bits: f32) -> f32 {
+pub fn GlitchRack.set_lofi_bits(mut g: GlitchRack, bits: f32) {
     let b = audio.clamp_f32(bits, 2.0, 16.0)
-    let levels = std.f64.powf(2.0, b.to_f64() - 1.0).to_f32()
+    g.lofi_bits = b
+    g.lofi_levels = std.f64.powf(2.0, b.to_f64() - 1.0).to_f32()
+}
+
+fn quantize_sample(x: f32, levels: f32) -> f32 {
     let scaled = x * levels
     let rounded = (if scaled >= 0.0 { scaled + 0.5 } else { scaled - 0.5 }).to_i32().to_f32()
     rounded / levels
@@ -207,8 +212,8 @@ pub fn GlitchRack.process_frame(mut g: GlitchRack, in_l: f32, in_r: f32) -> (f32
     }
     if (mask & glitch_lane_bit(.Lofi)) != 0u32 {
         if g.lofi_counter == 0u32 {
-            g.lofi_last_l = quantize_sample(l, g.lofi_bits)
-            g.lofi_last_r = quantize_sample(r, g.lofi_bits)
+            g.lofi_last_l = quantize_sample(l, g.lofi_levels)
+            g.lofi_last_r = quantize_sample(r, g.lofi_levels)
         }
         g.lofi_counter = (g.lofi_counter + 1u32) % (if g.lofi_hold == 0u32 { 1u32 } else { g.lofi_hold })
         l = g.lofi_last_l

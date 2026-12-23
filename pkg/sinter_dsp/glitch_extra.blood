@@ -7,6 +7,11 @@ pub struct SweepFilter {
     pub band_l: f32 = 0.0,
     pub low_r: f32 = 0.0,
     pub band_r: f32 = 0.0,
+    pub last_p: f32 = -1.0,
+    pub last_res: f32 = -1.0,
+    pub cached_g: f32 = 0.0,
+    pub cached_damp: f32 = 2.0,
+    pub cached_a1: f32 = 1.0,
 }
 
 pub fn SweepFilter.reset(mut f: SweepFilter) {
@@ -14,10 +19,12 @@ pub fn SweepFilter.reset(mut f: SweepFilter) {
     f.band_l = 0.0
     f.low_r = 0.0
     f.band_r = 0.0
+    f.last_p = -1.0
+    f.last_res = -1.0
 }
 
 /// Processes one stereo frame. `progress` in `0..1` sweeps LP downward (16 kHz -> 180 Hz)
-/// or HP upward (40 Hz -> 6 kHz).
+/// or HP upward (40 Hz -> 6 kHz). Coefficients are cached to avoid per-sample `powf`/`tan`.
 pub fn SweepFilter.process_frame(
     mut f: SweepFilter,
     in_l: f32,
@@ -28,15 +35,27 @@ pub fn SweepFilter.process_frame(
     sample_rate: f32,
 ) -> (f32, f32) {
     let p = audio.clamp_f32(progress, 0.0, 1.0)
-    let from_hz: f32 = if high_pass { 40.0 } else { 16000.0 }
-    let to_hz: f32 = if high_pass { 6000.0 } else { 180.0 }
-    let ratio = (to_hz / from_hz).to_f64()
-    let raw_cut = from_hz.to_f64() * std.f64.powf(ratio, p.to_f64())
-    let max_cut = sample_rate.to_f64() * 0.45
-    let cutoff = if raw_cut < max_cut { raw_cut } else { max_cut }
-    let g = std.f64.tan(3.141592653589793 * cutoff / sample_rate.to_f64()).to_f32()
-    let damping = 2.0 - 1.85 * audio.clamp_f32(resonance, 0.0, 1.0)
-    let a1 = 1.0 / (1.0 + g * (g + damping))
+    let res = audio.clamp_f32(resonance, 0.0, 1.0)
+    let dp = p - f.last_p
+    let dr = res - f.last_res
+    if f.last_p < 0.0 || dp > 0.004 || dp < -0.004 || dr > 0.004 || dr < -0.004 {
+        let from_hz: f32 = if high_pass { 40.0 } else { 16000.0 }
+        let to_hz: f32 = if high_pass { 6000.0 } else { 180.0 }
+        let ratio = (to_hz / from_hz).to_f64()
+        let raw_cut = from_hz.to_f64() * std.f64.powf(ratio, p.to_f64())
+        let max_cut = sample_rate.to_f64() * 0.45
+        let cutoff = if raw_cut < max_cut { raw_cut } else { max_cut }
+        let g = std.f64.tan(3.141592653589793 * cutoff / sample_rate.to_f64()).to_f32()
+        let damping = 2.0 - 1.85 * res
+        f.cached_g = g
+        f.cached_damp = damping
+        f.cached_a1 = 1.0 / (1.0 + g * (g + damping))
+        f.last_p = p
+        f.last_res = res
+    }
+    let g = f.cached_g
+    let damping = f.cached_damp
+    let a1 = f.cached_a1
 
     let high_l = (in_l - (damping + g) * f.band_l - f.low_l) * a1
     let band_l = g * high_l + f.band_l

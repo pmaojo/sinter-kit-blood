@@ -147,6 +147,7 @@ impl sinter_synth.SynthEngine for Dx7ChordSynth {
         for s in 0..n {
             let lfo = 0.5 + 0.5 * audio.fast_sin01(e.wobble_phase)
             e.wobble_phase = audio.wrap01(e.wobble_phase + e.wobble_hz / sr)
+            let update_filt = (s & 31u64) == 0u64
             let wob_cut = audio.clamp_f32(140.0 + e.cutoff * (0.25 + 0.95 * lfo), 80.0, 14000.0)
             let mix_l: f32 = 0.0
             let mix_r: f32 = 0.0
@@ -166,7 +167,9 @@ impl sinter_synth.SynthEngine for Dx7ChordSynth {
                 }
                 e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
 
-                e.filts[v].set_params_at_sr(wob_cut, e.reso, 1.4, sr)
+                if update_filt {
+                    e.filts[v].set_params_at_sr(wob_cut, e.reso, 1.4, sr)
+                }
                 let filtered = audio.tanh7(e.filts[v].step(raw * 0.65) * 1.35)
                 let sig = filtered * amp * e.vm.voices[v].velocity * 0.35
                 let pan = if (v & 1u64) == 0u64 { -0.14 } else { 0.14 }

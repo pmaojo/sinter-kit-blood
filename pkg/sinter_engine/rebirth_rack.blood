@@ -93,72 +93,98 @@ pub fn RebirthRack.mix_and_process(
 ) {
     let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
     let has_solo = rack.any_solo()
+
+    // Hoist mute/solo, pan, and clamped send gains to stack scalars (zero heap allocs, zero loop branches).
+    let s0 = rack.strips[0]
+    let s1 = rack.strips[1]
+    let s2 = rack.strips[2]
+    let s3 = rack.strips[3]
+    let a0 = !s0.mute && (!has_solo || s0.solo)
+    let a1 = !s1.mute && (!has_solo || s1.solo)
+    let a2 = !s2.mute && (!has_solo || s2.solo)
+    let a3 = !s3.mute && (!has_solo || s3.solo)
+
+    let p0 = audio.clamp_f32(s0.pan, -1.0, 1.0)
+    let p1 = audio.clamp_f32(s1.pan, -1.0, 1.0)
+    let p2 = audio.clamp_f32(s2.pan, -1.0, 1.0)
+    let p3 = audio.clamp_f32(s3.pan, -1.0, 1.0)
+
+    let g0l: f32 = if a0 { s0.level * (1.0 - (if p0 > 0.0 { p0 } else { 0.0 })) } else { 0.0 }
+    let g0r: f32 = if a0 { s0.level * (1.0 + (if p0 < 0.0 { p0 } else { 0.0 })) } else { 0.0 }
+    let g1l: f32 = if a1 { s1.level * (1.0 - (if p1 > 0.0 { p1 } else { 0.0 })) } else { 0.0 }
+    let g1r: f32 = if a1 { s1.level * (1.0 + (if p1 < 0.0 { p1 } else { 0.0 })) } else { 0.0 }
+    let g2l: f32 = if a2 { s2.level * (1.0 - (if p2 > 0.0 { p2 } else { 0.0 })) } else { 0.0 }
+    let g2r: f32 = if a2 { s2.level * (1.0 + (if p2 < 0.0 { p2 } else { 0.0 })) } else { 0.0 }
+    let g3l: f32 = if a3 { s3.level * (1.0 - (if p3 > 0.0 { p3 } else { 0.0 })) } else { 0.0 }
+    let g3r: f32 = if a3 { s3.level * (1.0 + (if p3 < 0.0 { p3 } else { 0.0 })) } else { 0.0 }
+
+    let sd0 = audio.clamp_f32(s0.send_dist, 0.0, 1.0)
+    let sd1 = audio.clamp_f32(s1.send_dist, 0.0, 1.0)
+    let sd2 = audio.clamp_f32(s2.send_dist, 0.0, 1.0)
+    let sd3 = audio.clamp_f32(s3.send_dist, 0.0, 1.0)
+    let sp0 = audio.clamp_f32(s0.send_pcf, 0.0, 1.0)
+    let sp1 = audio.clamp_f32(s1.send_pcf, 0.0, 1.0)
+    let sp2 = audio.clamp_f32(s2.send_pcf, 0.0, 1.0)
+    let sp3 = audio.clamp_f32(s3.send_pcf, 0.0, 1.0)
+    let sg0 = audio.clamp_f32(s0.send_glitch, 0.0, 1.0)
+    let sg1 = audio.clamp_f32(s1.send_glitch, 0.0, 1.0)
+    let sg2 = audio.clamp_f32(s2.send_glitch, 0.0, 1.0)
+    let sg3 = audio.clamp_f32(s3.send_glitch, 0.0, 1.0)
+    let se0 = audio.clamp_f32(s0.send_delay, 0.0, 1.0)
+    let se1 = audio.clamp_f32(s1.send_delay, 0.0, 1.0)
+    let se2 = audio.clamp_f32(s2.send_delay, 0.0, 1.0)
+    let se3 = audio.clamp_f32(s3.send_delay, 0.0, 1.0)
+    let sr0 = audio.clamp_f32(s0.send_reverb, 0.0, 1.0)
+    let sr1 = audio.clamp_f32(s1.send_reverb, 0.0, 1.0)
+    let sr2 = audio.clamp_f32(s2.send_reverb, 0.0, 1.0)
+    let sr3 = audio.clamp_f32(s3.send_reverb, 0.0, 1.0)
+
+    let do_dist = rack.master.sat_on && (sd0 + sd1 + sd2 + sd3 > 0.001)
+    let do_pcf = rack.master.pcf_on && (sp0 + sp1 + sp2 + sp3 > 0.001)
+    let do_dly = rack.master.delay_on && (se0 + se1 + se2 + se3 > 0.001)
+    let do_rev = rack.master.reverb_on && (sr0 + sr1 + sr2 + sr3 > 0.001)
+    let glitch_on = rack.glitch.hold_mask != 0u32
     let pl: f32 = 0.0
     let pr: f32 = 0.0
 
     for i in 0..n {
-        let dry_l: f32 = 0.0
-        let dry_r: f32 = 0.0
-        let dist_l: f32 = 0.0
-        let dist_r: f32 = 0.0
-        let pcf_l: f32 = 0.0
-        let pcf_r: f32 = 0.0
-        let gl_l: f32 = 0.0
-        let gl_r: f32 = 0.0
-        let dly_l: f32 = 0.0
-        let dly_r: f32 = 0.0
-        let rev_l: f32 = 0.0
-        let rev_r: f32 = 0.0
+        let s0l = u0_l[i] * g0l
+        let s0r = u0_r[i] * g0r
+        let s1l = u1_l[i] * g1l
+        let s1r = u1_r[i] * g1r
+        let s2l = u2_l[i] * g2l
+        let s2r = u2_r[i] * g2r
+        let s3l = u3_l[i] * g3l
+        let s3r = u3_r[i] * g3r
 
-        for u in 0..4u64 {
-            let st = rack.strips[u]
-            if st.mute || (has_solo && !st.solo) { continue }
-            let l_in: f32 = if u == 0u64 { u0_l[i] } else if u == 1u64 { u1_l[i] } else if u == 2u64 { u2_l[i] } else { u3_l[i] }
-            let r_in: f32 = if u == 0u64 { u0_r[i] } else if u == 1u64 { u1_r[i] } else if u == 2u64 { u2_r[i] } else { u3_r[i] }
-            let pan = audio.clamp_f32(st.pan, -1.0, 1.0)
-            let sl = l_in * st.level * (1.0 - (if pan > 0.0 { pan } else { 0.0 }))
-            let sr = r_in * st.level * (1.0 + (if pan < 0.0 { pan } else { 0.0 }))
+        let wl = s0l + s1l + s2l + s3l
+        let wr = s0r + s1r + s2r + s3r
 
-            dry_l = dry_l + sl
-            dry_r = dry_r + sr
-            dist_l = dist_l + sl * audio.clamp_f32(st.send_dist, 0.0, 1.0)
-            dist_r = dist_r + sr * audio.clamp_f32(st.send_dist, 0.0, 1.0)
-            pcf_l = pcf_l + sl * audio.clamp_f32(st.send_pcf, 0.0, 1.0)
-            pcf_r = pcf_r + sr * audio.clamp_f32(st.send_pcf, 0.0, 1.0)
-            gl_l = gl_l + sl * audio.clamp_f32(st.send_glitch, 0.0, 1.0)
-            gl_r = gl_r + sr * audio.clamp_f32(st.send_glitch, 0.0, 1.0)
-            dly_l = dly_l + sl * audio.clamp_f32(st.send_delay, 0.0, 1.0)
-            dly_r = dly_r + sr * audio.clamp_f32(st.send_delay, 0.0, 1.0)
-            rev_l = rev_l + sl * audio.clamp_f32(st.send_reverb, 0.0, 1.0)
-            rev_r = rev_r + sr * audio.clamp_f32(st.send_reverb, 0.0, 1.0)
+        if do_dist {
+            wl = wl + rack.master.sat_l.process_sample(s0l * sd0 + s1l * sd1 + s2l * sd2 + s3l * sd3)
+            wr = wr + rack.master.sat_r.process_sample(s0r * sd0 + s1r * sd1 + s2r * sd2 + s3r * sd3)
         }
-
-        let wl: f32 = dry_l
-        let wr: f32 = dry_r
-
-        if rack.master.sat_on {
-            wl = wl + rack.master.sat_l.process_sample(dist_l)
-            wr = wr + rack.master.sat_r.process_sample(dist_r)
-        }
-        if rack.master.pcf_on {
-            let (pl_, pr_) = rack.master.pcf.process_frame(pcf_l, pcf_r)
+        if do_pcf {
+            let (pl_, pr_) = rack.master.pcf.process_frame(s0l * sp0 + s1l * sp1 + s2l * sp2 + s3l * sp3, s0r * sp0 + s1r * sp1 + s2r * sp2 + s3r * sp3)
             wl = wl + pl_
             wr = wr + pr_
         }
-        if rack.glitch.hold_mask != 0u32 {
+        let gl_l = s0l * sg0 + s1l * sg1 + s2l * sg2 + s3l * sg3
+        let gl_r = s0r * sg0 + s1r * sg1 + s2r * sg2 + s3r * sg3
+        if glitch_on {
             let (gl_o, gr_o) = rack.glitch.process_frame(gl_l, gl_r)
             wl = wl + gl_o
             wr = wr + gr_o
         } else {
             let _ = rack.glitch.process_frame(gl_l, gl_r)
         }
-        if rack.master.delay_on {
-            let (dl, dr) = rack.master.delay.process_frame(dly_l, dly_r)
+        if do_dly {
+            let (dl, dr) = rack.master.delay.process_frame(s0l * se0 + s1l * se1 + s2l * se2 + s3l * se3, s0r * se0 + s1r * se1 + s2r * se2 + s3r * se3)
             wl = wl + dl
             wr = wr + dr
         }
-        if rack.master.reverb_on {
-            let (rl, rr) = rack.master.reverb.process_frame(rev_l, rev_r)
+        if do_rev {
+            let (rl, rr) = rack.master.reverb.process_frame(s0l * sr0 + s1l * sr1 + s2l * sr2 + s3l * sr3, s0r * sr0 + s1r * sr1 + s2r * sr2 + s3r * sr3)
             wl = wl + rl
             wr = wr + rr
         }
