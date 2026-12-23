@@ -66,10 +66,12 @@ pub fn HardwareTheme.classic_synth() -> HardwareTheme {
     }
 }
 
-/// Looks up a built-in theme by name (falls back to `studio_dark`).
+/// Looks up any of the 6 built-in themes by name (falls back to `studio_dark`).
 pub fn theme_by_name(name: str) -> HardwareTheme {
-    if name == "classic_synth" {
-        return HardwareTheme.classic_synth()
-    }
+    if name == "classic_synth" { return HardwareTheme.classic_synth() }
+    if name == "west_coast" { return HardwareTheme.west_coast() }
+    if name == "orbital_poly" { return HardwareTheme.orbital_poly() }
+    if name == "micro_graphite" { return HardwareTheme.micro_graphite() }
+    if name == "modern_flat" { return HardwareTheme.modern_flat() }
     HardwareTheme.studio_dark()
 }

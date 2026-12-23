@@ -1,0 +1,175 @@
+namespace sinter_ui
+
+/// Draws a 5-stage AHDSR envelope contour with breakpoint nodes (<= 14 strokes).
+pub fn draw_ahdsr_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    attack_n: f32,
+    hold_n: f32,
+    decay_n: f32,
+    sustain_n: f32,
+    release_n: f32,
+    theme: HardwareTheme,
+) {
+    let pad: f32 = 8.0
+    let uw = if w > pad * 2.0 { w - pad * 2.0 } else { 20.0 }
+    let uh = if h > pad * 2.0 { h - pad * 2.0 } else { 20.0 }
+    let bot = h - pad
+    let top = pad
+    let sus_y = bot - clamp_01(sustain_n) * uh
+
+    let x0 = pad
+    let x1 = x0 + clamp_01(attack_n) * uw * 0.25
+    let x2 = x1 + clamp_01(hold_n) * uw * 0.15
+    let x3 = x2 + clamp_01(decay_n) * uw * 0.25
+    let x4 = x3 + uw * 0.15
+    let x5 = x4 + clamp_01(release_n) * uw * 0.20
+
+    let p0 = ui.canvas.Pt.new(x0, bot)
+    let p1 = ui.canvas.Pt.new(x1, top)
+    let p2 = ui.canvas.Pt.new(x2, top)
+    let p3 = ui.canvas.Pt.new(x3, sus_y)
+    let p4 = ui.canvas.Pt.new(x4, sus_y)
+    let p5 = ui.canvas.Pt.new(x5, bot)
+
+    let line_st = ui.canvas.StrokeStyle { width: 2.2, ink: theme.accent, caps: ui.CAP_ROUND }
+    c.line(p0, p1, line_st)
+    c.line(p1, p2, line_st)
+    c.line(p2, p3, line_st)
+    c.line(p3, p4, line_st)
+    c.line(p4, p5, line_st)
+
+    let node_st = ui.canvas.StrokeStyle { width: 2.0, ink: theme.text_primary, caps: ui.CAP_ROUND }
+    c.arc(p1, 3.0, 0.0, 6.2831853, node_st)
+    c.arc(p3, 3.0, 0.0, 6.2831853, node_st)
+    c.arc(p4, 3.0, 0.0, 6.2831853, node_st)
+}
+
+/// Composable AHDSR envelope curve widget.
+pub fn ahdsr_editor<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    attack_n: f32,
+    hold_n: f32,
+    decay_n: f32,
+    sustain_n: f32,
+    release_n: f32,
+    w: f32,
+    h: f32,
+    theme: HardwareTheme,
+) {
+    let box_st = v.style(ui.Style { bg: .Some(theme.track_bg), border: .Some(theme.border), border_w: 1.0, radius: 6.0 })
+    v.col(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: box_st }) { mut v =>
+        v.canvas("env", ui.Size { w: w, h: h }) { mut c, _ =>
+            draw_ahdsr_canvas(mut c, w, h, attack_n, hold_n, decay_n, sustain_n, release_n, theme)
+        }
+    }
+}
+
+/// Draws a sampled EQ frequency response curve (dB values in [-18, +18]) with 0 dB reference line.
+/// Caps rendered segments to <= 64 strokes to stay well under `CTX_STROKES` (256).
+pub fn draw_eq_curve_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    db_points: [f32],
+    theme: HardwareTheme,
+) {
+    let pad: f32 = 8.0
+    let uw = if w > pad * 2.0 { w - pad * 2.0 } else { 20.0 }
+    let uh = if h > pad * 2.0 { h - pad * 2.0 } else { 20.0 }
+    let mid_y = h * 0.5
+
+    // 0 dB center line.
+    let axis_st = ui.canvas.StrokeStyle { width: 1.0, ink: theme.border, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(pad, mid_y), ui.canvas.Pt.new(w - pad, mid_y), axis_st)
+
+    let n = db_points.len()
+    if n < 2u64 {
+        return
+    }
+    let max_segs: u64 = 64u64
+    let segs = if (n - 1u64) < max_segs { n - 1u64 } else { max_segs }
+    let curve_st = ui.canvas.StrokeStyle { width: 2.2, ink: theme.accent, caps: ui.CAP_ROUND }
+
+    for i in 0..segs {
+        let idx0 = (i * (n - 1u64)) / segs
+        let idx1 = ((i + 1u64) * (n - 1u64)) / segs
+        let x0 = pad + (i.to_f32() / segs.to_f32()) * uw
+        let x1 = pad + ((i + 1u64).to_f32() / segs.to_f32()) * uw
+        let d0 = if db_points[idx0] < -18.0 { -18.0 } else if db_points[idx0] > 18.0 { 18.0 } else { db_points[idx0] }
+        let d1 = if db_points[idx1] < -18.0 { -18.0 } else if db_points[idx1] > 18.0 { 18.0 } else { db_points[idx1] }
+        let y0 = mid_y - (d0 / 18.0) * (uh * 0.48)
+        let y1 = mid_y - (d1 / 18.0) * (uh * 0.48)
+        c.line(ui.canvas.Pt.new(x0, y0), ui.canvas.Pt.new(x1, y1), curve_st)
+    }
+}
+
+/// Draws a downsampled peak waveform display (<= 66 strokes) with playhead cursor.
+pub fn draw_waveform_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    samples: [f32],
+    playhead_norm: f32,
+    theme: HardwareTheme,
+) {
+    let pad: f32 = 6.0
+    let uw = if w > pad * 2.0 { w - pad * 2.0 } else { 20.0 }
+    let mid_y = h * 0.5
+    let half_h = (h - pad * 2.0) * 0.48
+
+    let n = samples.len()
+    if n > 0u64 {
+        let cols: u64 = 60u64
+        let wave_st = ui.canvas.StrokeStyle { width: 2.0, ink: theme.accent, caps: ui.CAP_ROUND }
+        for col in 0..cols {
+            let s0 = (col * n) / cols
+            let s1 = ((col + 1u64) * n) / cols
+            let peak: f32 = 0.0
+            for k in s0..s1 {
+                let a = if samples[k] < 0.0 { -samples[k] } else { samples[k] }
+                if a > peak { peak = a }
+            }
+            let clamped = if peak > 1.0 { 1.0 } else { peak }
+            let x = pad + (col.to_f32() + 0.5) * (uw / cols.to_f32())
+            let dy = clamped * half_h
+            c.line(ui.canvas.Pt.new(x, mid_y - dy), ui.canvas.Pt.new(x, mid_y + dy), wave_st)
+        }
+    }
+
+    let px = pad + clamp_01(playhead_norm) * uw
+    let head_st = ui.canvas.StrokeStyle { width: 1.8, ink: theme.led_on, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(px, pad), ui.canvas.Pt.new(px, h - pad), head_st)
+}
+
+/// Patchbay cable connecting two jack positions with natural gravity sag.
+@derive(Copy)
+pub struct PatchCable {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+    pub sag_px: f32 = 34.0,
+}
+
+/// Draws Eurorack/Buchla jack sockets and hanging quadratic Bézier patch cables.
+pub fn draw_patchbay_canvas(
+    mut c: ui.canvas.Ctx,
+    cables: [PatchCable],
+    theme: HardwareTheme,
+) {
+    let jack_st = ui.canvas.StrokeStyle { width: 2.0, ink: theme.cap_rim, caps: ui.CAP_ROUND }
+    let cable_st = ui.canvas.StrokeStyle { width: 3.0, ink: theme.accent, caps: ui.CAP_ROUND }
+    for i in 0..cables.len() {
+        let cb = cables[i]
+        let p0 = ui.canvas.Pt.new(cb.x0, cb.y0)
+        let p1 = ui.canvas.Pt.new(cb.x1, cb.y1)
+        let mid_x = (cb.x0 + cb.x1) * 0.5
+        let mid_y = (if cb.y0 > cb.y1 { cb.y0 } else { cb.y1 }) + cb.sag_px
+        c.arc(p0, 5.0, 0.0, 6.2831853, jack_st)
+        c.arc(p1, 5.0, 0.0, 6.2831853, jack_st)
+        c.quad_bezier(p0, ui.canvas.Pt.new(mid_x, mid_y), p1, cable_st)
+    }
+}

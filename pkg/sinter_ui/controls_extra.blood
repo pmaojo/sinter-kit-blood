@@ -1,0 +1,211 @@
+namespace sinter_ui
+
+fn clamp_01(v: f32) -> f32 {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+/// Draws a 2D XY modulation pad with crosshair grid and illuminated puck (<= 10 strokes).
+pub fn draw_xy_pad_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    x_norm: f32,
+    y_norm: f32,
+    theme: HardwareTheme,
+) {
+    let x = clamp_01(x_norm)
+    let y = clamp_01(y_norm)
+    let pad: f32 = 8.0
+    let uw = if w > pad * 2.0 { w - pad * 2.0 } else { 10.0 }
+    let uh = if h > pad * 2.0 { h - pad * 2.0 } else { 10.0 }
+    let px = pad + x * uw
+    let py = pad + (1.0 - y) * uh
+
+    // Center grid lines.
+    let grid_st = ui.canvas.StrokeStyle { width: 1.0, ink: theme.border, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(w * 0.5, pad), ui.canvas.Pt.new(w * 0.5, h - pad), grid_st)
+    c.line(ui.canvas.Pt.new(pad, h * 0.5), ui.canvas.Pt.new(w - pad, h * 0.5), grid_st)
+
+    // Active crosshair lines.
+    let cross_st = ui.canvas.StrokeStyle { width: 1.2, ink: theme.accent_dim, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(px, pad), ui.canvas.Pt.new(px, h - pad), cross_st)
+    c.line(ui.canvas.Pt.new(pad, py), ui.canvas.Pt.new(w - pad, py), cross_st)
+
+    // Illuminated puck.
+    let puck_st = ui.canvas.StrokeStyle { width: 3.0, ink: theme.accent, caps: ui.CAP_ROUND }
+    c.arc(ui.canvas.Pt.new(px, py), 6.5, 0.0, 6.2831853, puck_st)
+}
+
+/// Composable XY Pad widget over `ui.View<Msg>`.
+pub fn xy_pad<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    x_norm: f32,
+    y_norm: f32,
+    w: f32,
+    h: f32,
+    theme: HardwareTheme,
+) {
+    let box_st = v.style(ui.Style { bg: .Some(theme.track_bg), border: .Some(theme.border), border_w: 1.0, radius: 6.0 })
+    let lbl_st = v.style(ui.Style { color: .Some(theme.text_muted), font: ui.Font { scale: 0.8 } })
+    v.col(key, ui.Box { w: .Fixed { pt: w + 4.0 }, h: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+        v.col("pad_frame", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: box_st }) { mut v =>
+            v.canvas("xy", ui.Size { w: w, h: h }) { mut c, _ =>
+                draw_xy_pad_canvas(mut c, w, h, x_norm, y_norm, theme)
+            }
+        }
+        v.text("lbl", label, lbl_st)
+    }
+}
+
+/// Draws a 16-step sequencer LED row (active mask bitset + playhead cursor, <= 34 strokes).
+pub fn draw_step_row_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    active_mask: u16,
+    playhead: u8,
+    theme: HardwareTheme,
+) {
+    let steps: u64 = 16
+    let step_w = w / steps.to_f32()
+    let cy = h * 0.5
+    let pad: f32 = 3.0
+    for i in 0..steps {
+        let bit = (active_mask >> i.to_u16()) & 1u16
+        let is_on = bit != 0u16
+        let is_head = playhead.to_u64() == i
+        let x0 = i.to_f32() * step_w + pad
+        let x1 = (i.to_f32() + 1.0) * step_w - pad
+        let col = if is_head {
+            theme.led_on
+        } else if is_on {
+            theme.accent
+        } else {
+            theme.track_bg
+        }
+        let bar_h = if h > 10.0 { h - 10.0 } else { 8.0 }
+        let st = ui.canvas.StrokeStyle { width: bar_h, ink: col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(x0 + 4.0, cy), ui.canvas.Pt.new(x1 - 4.0, cy), st)
+    }
+}
+
+/// Composable 16-step hardware sequencer row widget.
+pub fn step_row<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    active_mask: u16,
+    playhead: u8,
+    w: f32,
+    h: f32,
+    theme: HardwareTheme,
+) {
+    v.canvas(key, ui.Size { w: w, h: h }) { mut c, _ =>
+        draw_step_row_canvas(mut c, w, h, active_mask, playhead, theme)
+    }
+}
+
+/// Draws a 1-octave piano keyboard (7 white keys + 5 black keys, active_note_bitmask, <= 24 strokes).
+pub fn draw_keyboard_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    active_mask: u16,
+    theme: HardwareTheme,
+) {
+    let white_pcs: Vec<u8> = [0, 2, 4, 5, 7, 9, 11]
+    let kw = w / 7.0
+    for i in 0..7u64 {
+        let pc = white_pcs[i]
+        let on = ((active_mask >> pc.to_u16()) & 1u16) != 0u16
+        let cx = (i.to_f32() + 0.5) * kw
+        let col = if on { theme.accent } else { theme.text_primary }
+        let st = ui.canvas.StrokeStyle { width: kw - 4.0, ink: col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(cx, 6.0), ui.canvas.Pt.new(cx, h - 6.0), st)
+    }
+    // 5 black keys positioned between white keys.
+    let black_pos: Vec<f32> = [1.0, 2.0, 4.0, 5.0, 6.0]
+    let black_pcs: Vec<u8> = [1, 3, 6, 8, 10]
+    for i in 0..5u64 {
+        let pc = black_pcs[i]
+        let on = ((active_mask >> pc.to_u16()) & 1u16) != 0u16
+        let cx = black_pos[i] * kw
+        let col = if on { theme.led_on } else { theme.chassis }
+        let st = ui.canvas.StrokeStyle { width: kw * 0.56, ink: col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(cx, 5.0), ui.canvas.Pt.new(cx, h * 0.58), st)
+    }
+}
+
+/// Composable 1-octave piano keyboard widget.
+pub fn piano_keyboard<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    active_mask: u16,
+    w: f32,
+    h: f32,
+    theme: HardwareTheme,
+) {
+    v.canvas(key, ui.Size { w: w, h: h }) { mut c, _ =>
+        draw_keyboard_canvas(mut c, w, h, active_mask, theme)
+    }
+}
+
+/// Draws a stepped rotary selector with radial detent ticks (<= 16 strokes).
+pub fn draw_rotary_canvas(
+    mut c: ui.canvas.Ctx,
+    size: f32,
+    positions: u8,
+    selected: u8,
+    theme: HardwareTheme,
+) {
+    let n = if positions < 2u8 { 2u8 } else if positions > 8u8 { 8u8 } else { positions }
+    let sel = if selected >= n { n - 1u8 } else { selected }
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let r_tick = size * 0.43
+    let r_cap = size * 0.28
+
+    for i in 0..n.to_u64() {
+        let frac = i.to_f32() / (n - 1u8).to_f32()
+        let ang = KNOB_START_RAD + frac * KNOB_SWEEP_RAD
+        let ca = std.f32.cos(ang)
+        let sa = std.f32.sin(ang)
+        let col = if i == sel.to_u64() { theme.accent } else { theme.border }
+        let st = ui.canvas.StrokeStyle { width: 2.2, ink: col, caps: ui.CAP_ROUND }
+        c.line(
+            ui.canvas.Pt.new(cx + ca * (r_tick - 4.0), cy + sa * (r_tick - 4.0)),
+            ui.canvas.Pt.new(cx + ca * r_tick, cy + sa * r_tick),
+            st,
+        )
+    }
+    let rim_st = ui.canvas.StrokeStyle { width: 2.0, ink: theme.cap_rim, caps: ui.CAP_ROUND }
+    c.arc(ui.canvas.Pt.new(cx, cy), r_cap, 0.0, 6.2831853, rim_st)
+
+    let sel_ang = KNOB_START_RAD + (sel.to_f32() / (n - 1u8).to_f32()) * KNOB_SWEEP_RAD
+    let ptr_st = ui.canvas.StrokeStyle { width: 2.5, ink: theme.text_primary, caps: ui.CAP_ROUND }
+    c.line(
+        ui.canvas.Pt.new(cx, cy),
+        ui.canvas.Pt.new(cx + std.f32.cos(sel_ang) * r_cap * 0.9, cy + std.f32.sin(sel_ang) * r_cap * 0.9),
+        ptr_st,
+    )
+}
+
+/// Composable stepped rotary selector widget.
+pub fn rotary_selector<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    positions: u8,
+    selected: u8,
+    size: f32,
+    theme: HardwareTheme,
+) {
+    let lbl_st = v.style(ui.Style { color: .Some(theme.text_muted), font: ui.Font { scale: 0.8 } })
+    v.col(key, ui.Box { w: .Fixed { pt: size + 12.0 }, h: .Hug, align: .Center, gap: 4.0 }) { mut v =>
+        v.canvas("sel", ui.Size { w: size, h: size }) { mut c, _ =>
+            draw_rotary_canvas(mut c, size, positions, selected, theme)
+        }
+        v.text("lbl", label, lbl_st)
+    }
+}

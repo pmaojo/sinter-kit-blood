@@ -1,0 +1,68 @@
+namespace sinter_ui
+
+@derive(Copy, Eq)
+enum WsMsg {
+    Noop,
+}
+
+@derive(Copy)
+struct WorkstationState {
+    x: f32 = 0.4,
+    y: f32 = 0.7,
+    step_mask: u16 = 0b1000_1000_1000_1001u16,
+    playhead: u8 = 4u8,
+    key_mask: u16 = 0b0000_0000_1001_0001u16,
+    mode_sel: u8 = 2u8,
+}
+
+fn draw_workstation(s: WorkstationState, mut v: ui.View<WsMsg>) {
+    let theme = theme_by_name("orbital_poly")
+    let root_st = v.style(ui.Style { bg: .Some(theme.chassis), pad: ui.Insets.all(14.0) })
+    let db_pts: Vec<f32> = [0.0, 2.5, 5.0, 3.0, 0.0, -2.0, -4.0, -1.0, 1.5, 3.5, 2.0, 0.0]
+    let wave: Vec<f32> = [0.0, 0.4, 0.8, 0.3, -0.5, -0.9, -0.2, 0.6, 0.9, 0.1, -0.4, -0.7]
+    let cables: Vec<PatchCable> = [
+        PatchCable { x0: 24.0, y0: 22.0, x1: 118.0, y1: 28.0, sag_px: 28.0 },
+        PatchCable { x0: 68.0, y0: 22.0, x1: 162.0, y1: 26.0, sag_px: 34.0 },
+    ]
+
+    v.col("ws", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: root_st }) { mut v =>
+        v.row("top", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 14.0 }) { mut v =>
+            xy_pad(mut v, "xy", "MOD XY", s.x, s.y, 110.0, 90.0, theme)
+            rotary_selector(mut v, "osc_mode", "WAVE", 5u8, s.mode_sel, 58.0, theme)
+            ahdsr_editor(mut v, "env", 0.2, 0.1, 0.4, 0.65, 0.35, 160.0, 90.0, theme)
+            v.canvas("eq", ui.Size { w: 160.0, h: 90.0 }) { mut c, _ =>
+                draw_eq_curve_canvas(mut c, 160.0, 90.0, db_pts.view_of(), theme)
+            }
+        }
+        v.row("mid", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 14.0 }) { mut v =>
+            v.canvas("wave", ui.Size { w: 220.0, h: 68.0 }) { mut c, _ =>
+                draw_waveform_canvas(mut c, 220.0, 68.0, wave.view_of(), 0.35, theme)
+            }
+            v.canvas("patch", ui.Size { w: 200.0, h: 68.0 }) { mut c, _ =>
+                draw_patchbay_canvas(mut c, cables.view_of(), theme)
+            }
+        }
+        step_row(mut v, "steps", s.step_mask, s.playhead, 560.0, 28.0, theme)
+        piano_keyboard(mut v, "keys", s.key_mask, 240.0, 64.0, theme)
+    }
+}
+
+test "all 6 hardware themes resolve distinctly" {
+    let t1 = theme_by_name("studio_dark")
+    let t2 = theme_by_name("classic_synth")
+    let t3 = theme_by_name("west_coast")
+    let t4 = theme_by_name("orbital_poly")
+    let t5 = theme_by_name("micro_graphite")
+    let t6 = theme_by_name("modern_flat")
+    assert t1.accent.r != t4.accent.r
+    assert t2.accent.b != t3.accent.b
+    assert t5.accent.r > 0.85 && t6.accent.b > 0.95
+}
+
+test "full Phase 4 workstation panel passes ui.lint_layout with zero findings" {
+    let sc = ui.Scene.open<WsMsg>(512u64, 680.0, 360.0)
+    let sh = ui.FakeShell {}
+    let _ = sc.step_outline_with(WorkstationState {}, mut sh, ui.OutlineText {}, draw_workstation)
+    let findings = ui.lint_layout(sc, ui.LayoutLintConfig {})
+    assert findings.len() == 0
+}
