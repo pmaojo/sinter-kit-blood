@@ -169,10 +169,12 @@
           <button id="importBtn">IMP</button>
         </div>
         <div class="meter-box">
-          <canvas id="needleVu" class="needle-vu" width="84" height="48"></canvas>
-          <canvas id="scopeCanvas" width="120" height="48" style="display:block;border-radius:3px;"></canvas>
-          <canvas id="vuL" width="14" height="48"></canvas>
-          <canvas id="vuR" width="14" height="48"></canvas>
+          <canvas id="needleVu" class="needle-vu" width="70" height="44" title="VU Analógico L"></canvas>
+          <canvas id="needleVuR" class="needle-vu" width="70" height="44" title="VU Analógico R"></canvas>
+          <canvas id="specCanvas" width="76" height="44" style="display:block;border-radius:3px;border:1px solid #2b2f36;" title="Spectrum Analyzer"></canvas>
+          <canvas id="scopeCanvas" width="90" height="44" style="display:block;border-radius:3px;border:1px solid #2b2f36;" title="Oscilloscope"></canvas>
+          <canvas id="vuL" width="12" height="44"></canvas>
+          <canvas id="vuR" width="12" height="44"></canvas>
         </div>
       </div>
       <div class="row" style="padding-top:4px;border-top:1px solid #2b2f36;">
@@ -662,9 +664,26 @@
       else if (glModGain) glModGain.gain.setTargetAtTime(1, now, 0.005);
 
       trig303(0, p.tb1[si], now, sd); trig303(1, p.tb2[si], now, sd);
-      if (si % 2 === 0) trigDx7Chord(state.dx7.chords[Math.floor(si / 2)], now, sd);
-      ROWS_808.forEach((r) => { if (p.d808[r][si]) trigDrum(false, r, now, state.u808); });
-      ROWS_909.forEach((r) => { if (p.d909[r][si]) trigDrum(true, r, now, state.u909); });
+      if (p.tb1[si].active && isAudible(state.tb[0])) unitPeaks.tb0 = Math.max(unitPeaks.tb0, p.tb1[si].accent ? 0.98 : 0.72);
+      if (p.tb2[si].active && isAudible(state.tb[1])) unitPeaks.tb1 = Math.max(unitPeaks.tb1, p.tb2[si].accent ? 0.95 : 0.68);
+      if (si % 2 === 0) {
+        const ch = state.dx7.chords[Math.floor(si / 2)];
+        trigDx7Chord(ch, now, sd);
+        if (ch && ch.on && isAudible(state.dx7)) unitPeaks.dx7 = 0.88;
+      }
+      ROWS_808.forEach((r) => {
+        if (p.d808[r][si]) {
+          trigDrum(false, r, now, state.u808);
+          if (isAudible(state.u808)) unitPeaks.u808 = Math.max(unitPeaks.u808, r === 'BD' ? 0.95 : 0.72);
+        }
+      });
+      ROWS_909.forEach((r) => {
+        if (p.d909[r][si]) {
+          trigDrum(true, r, now, state.u909);
+          if (isAudible(state.u909)) unitPeaks.u909 = Math.max(unitPeaks.u909, r === 'BD' ? 0.92 : 0.68);
+        }
+      });
+      if (state.glitch.held.size > 0) unitPeaks.glitch = 0.96;
       highlight(si);
       state.step = (si + 1) % 16;
       if (state.step === 0 && state.mode === 'SONG' && state.songChain.length > 0) {
@@ -1020,6 +1039,33 @@
     xyPad.onpointerup = () => { xyDrag = false; };
     drawXyPad();
 
+    const unitPeaks = { tb0: 0, tb1: 0, dx7: 0, u808: 0, u909: 0, glitch: 0, master: 0, gr: 0 };
+    function drawHorizVu(cv, val, isGr = false) {
+      const c = cv.getContext('2d'), w = cv.width, h = cv.height, segs = 10, sw = (w - 4) / segs;
+      c.clearRect(0, 0, w, h);
+      c.fillStyle = '#0d0f13'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < segs; i++) {
+        const f = isGr ? (segs - i) / segs : (i + 1) / segs;
+        const x = 2 + i * sw + 0.5;
+        const lit = val >= f * 0.9;
+        if (!lit) c.fillStyle = '#20242c';
+        else if (isGr) c.fillStyle = f > 0.65 ? '#f04444' : '#f5bc30';
+        else c.fillStyle = f > 0.85 ? '#f04444' : (f > 0.65 ? '#f5bc30' : '#44d674');
+        c.fillRect(x, 2, Math.max(2, sw - 1.5), h - 4);
+      }
+    }
+    function unitVuKey(el) {
+      if (el.id === 'unitDx7') return 'dx7';
+      if (el.id === 'unit808') return 'u808';
+      if (el.id === 'unit909') return 'u909';
+      if (el.id === 'unitGlitch') return 'glitch';
+      if (el.id === 'unitFx') return 'gr';
+      const tag = el.querySelector('.model-tag');
+      if (tag && tag.textContent.includes('#1')) return 'tb0';
+      if (tag && tag.textContent.includes('#2')) return 'tb1';
+      return null;
+    }
+
     const collapsedUnits = new Set();
     function unitKey(el, idx) {
       if (el.id) return el.id;
@@ -1048,6 +1094,16 @@
           u.classList.toggle('collapsed', col);
           btn.textContent = col ? '▸' : '▾';
         };
+        const vk = unitVuKey(u);
+        if (vk && !tg.querySelector('.unit-vu')) {
+          const cv = document.createElement('canvas');
+          cv.className = 'unit-vu';
+          cv.dataset.vuKey = vk;
+          cv.width = 58; cv.height = 10;
+          cv.title = vk === 'gr' ? 'Gain Reduction (Compressor GR)' : `VU ${vk.toUpperCase()}`;
+          cv.style.cssText = 'border-radius:2px;border:1px solid #363b44;margin-left:4px;';
+          tg.appendChild(cv);
+        }
       });
     }
     document.getElementById('expAllBtn').onclick = () => { collapsedUnits.clear(); attachCollapseButtons(); };
@@ -1061,17 +1117,44 @@
     const _origRenderPat = renderPatternDependent;
     renderPatternDependent = function () { _origRenderPat(); attachCollapseButtons(); };
 
+    const needleVuR = document.getElementById('needleVuR');
+    const specCv = document.getElementById('specCanvas'), spCtx = specCv.getContext('2d');
+    const freqBuf = new Uint8Array(128);
     const sc = document.getElementById('scopeCanvas'), sctx = sc.getContext('2d'), vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR'), wb = new Uint8Array(128);
     let vu = 0, pk = 0;
     function anim() {
       sctx.clearRect(0, 0, sc.width, sc.height); sctx.strokeStyle = '#2b2f36'; sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2); sctx.stroke();
       let rms = 0; sctx.strokeStyle = RT().tAcc; sctx.lineWidth = 2; sctx.beginPath();
-      if (analyser) { analyser.getByteTimeDomainData(wb); for (let i = 0; i < wb.length; i++) { const v = (wb[i] - 128) / 128; rms += v * v; const x = (i / (wb.length - 1)) * sc.width, y = sc.height / 2 + v * sc.height * 0.44; if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y); } rms = Math.sqrt(rms / wb.length); }
-      else { sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2); }
+      if (analyser) {
+        analyser.getByteTimeDomainData(wb);
+        for (let i = 0; i < wb.length; i++) { const v = (wb[i] - 128) / 128; rms += v * v; const x = (i / (wb.length - 1)) * sc.width, y = sc.height / 2 + v * sc.height * 0.44; if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y); }
+        rms = Math.sqrt(rms / wb.length);
+        // 12-band FFT Spectrum Bars
+        analyser.getByteFrequencyData(freqBuf);
+        spCtx.clearRect(0, 0, specCv.width, specCv.height);
+        const bands = 12, bw = specCv.width / bands;
+        for (let b = 0; b < bands; b++) {
+          const val = freqBuf[b * 3] / 255;
+          const bh = Math.max(2, val * (specCv.height - 4));
+          spCtx.fillStyle = val > 0.82 ? '#f04444' : (val > 0.58 ? '#f5bc30' : '#2ae0c6');
+          spCtx.fillRect(b * bw + 1, specCv.height - bh - 2, bw - 2, bh);
+        }
+        // Compressor Gain Reduction readout
+        unitPeaks.gr = comp ? Math.min(1, Math.max(0, -comp.reduction / 18)) : 0;
+      } else {
+        sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2);
+      }
       sctx.stroke();
       const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.88; pk = tgt > pk ? tgt : Math.max(0, pk - 0.006);
       drawNeedleVu(needleVu, vu);
+      drawNeedleVu(needleVuR, vu * 0.94 + (state.playing ? 0.03 : 0));
       drawVu(vuL, vu, pk); drawVu(vuR, vu * 0.96, pk * 0.98);
+      // Smooth ballistic decay for every unit header VU
+      ['tb0','tb1','dx7','u808','u909','glitch'].forEach((k) => { unitPeaks[k] *= 0.86; });
+      document.querySelectorAll('canvas.unit-vu').forEach((cv) => {
+        const k = cv.dataset.vuKey;
+        drawHorizVu(cv, unitPeaks[k] || 0, k === 'gr');
+      });
       requestAnimationFrame(anim);
     }
 

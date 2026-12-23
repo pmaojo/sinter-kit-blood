@@ -1,0 +1,131 @@
+namespace sinter_ui
+
+/// Draws a center-detented bipolar knob (Pan / Tune, `-1.0..+1.0`, <= 10 strokes).
+pub fn draw_bipolar_knob_canvas(
+    mut c: ui.canvas.Ctx,
+    size: f32,
+    bipolar: f32,
+    theme: HardwareTheme,
+) {
+    let v = if bipolar < -1.0 { -1.0 } else if bipolar > 1.0 { 1.0 } else { bipolar }
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let center = ui.canvas.Pt.new(cx, cy)
+    let track_r = size * 0.42
+    let cap_r = size * 0.31
+    let top_rad: f32 = -1.5707963
+    let half_sweep: f32 = 2.3561945
+
+    let bg_st = ui.canvas.StrokeStyle { width: 3.0, ink: theme.track_bg, caps: ui.CAP_ROUND }
+    c.arc(center, track_r, top_rad - half_sweep, top_rad + half_sweep, bg_st)
+
+    let a0 = if v >= 0.0 { top_rad } else { top_rad + v * half_sweep }
+    let a1 = if v >= 0.0 { top_rad + v * half_sweep } else { top_rad }
+    let val_st = ui.canvas.StrokeStyle { width: 3.0, ink: theme.accent, caps: ui.CAP_ROUND }
+    c.arc(center, track_r, a0, a1, val_st)
+
+    let rim_st = ui.canvas.StrokeStyle { width: 1.8, ink: theme.cap_rim, caps: ui.CAP_ROUND }
+    c.arc(center, cap_r, 0.0, 6.2831853, rim_st)
+
+    let ptr_ang = top_rad + v * half_sweep
+    let p0 = ui.canvas.Pt.new(cx + std.f32.cos(ptr_ang) * (cap_r * 0.25), cy + std.f32.sin(ptr_ang) * (cap_r * 0.25))
+    let p1 = ui.canvas.Pt.new(cx + std.f32.cos(ptr_ang) * (cap_r * 0.88), cy + std.f32.sin(ptr_ang) * (cap_r * 0.88))
+    let ptr_st = ui.canvas.StrokeStyle { width: 2.2, ink: theme.text_primary, caps: ui.CAP_ROUND }
+    c.line(p0, p1, ptr_st)
+}
+
+/// Draws a metallic hardware toggle switch (`on` flips actuator upward, <= 6 strokes).
+pub fn draw_toggle_switch_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    on: bool,
+    theme: HardwareTheme,
+) {
+    let cx = w * 0.5
+    let cy = h * 0.5
+    let body_st = ui.canvas.StrokeStyle { width: w * 0.55, ink: theme.track_bg, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(cx, h * 0.22), ui.canvas.Pt.new(cx, h * 0.78), body_st)
+
+    let end_y = if on { h * 0.20 } else { h * 0.80 }
+    let shaft_st = ui.canvas.StrokeStyle { width: 4.0, ink: theme.cap_rim, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(cx, cy), ui.canvas.Pt.new(cx, end_y), shaft_st)
+
+    let tip_col = if on { theme.accent } else { theme.border }
+    let tip_st = ui.canvas.StrokeStyle { width: 3.0, ink: tip_col, caps: ui.CAP_ROUND }
+    c.arc(ui.canvas.Pt.new(cx, end_y), 3.0, 0.0, 6.2831853, tip_st)
+}
+
+/// Draws a compressor Gain Reduction (GR) meter sweeping downward from 0 dB (<= 14 strokes).
+pub fn draw_gr_meter_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    gr_norm: f32,
+    theme: HardwareTheme,
+) {
+    let gr = clamp_01(gr_norm)
+    let segs: u64 = 10
+    let pad: f32 = 3.0
+    let usable_w = if w > pad * 2.0 { w - pad * 2.0 } else { 10.0 }
+    let step_w = usable_w / segs.to_f32()
+    let cy = h * 0.5
+    let bar_h = if h > 8.0 { h - 8.0 } else { 6.0 }
+
+    for i in 0..segs {
+        let frac = (segs - i).to_f32() / segs.to_f32()
+        let x = pad + (i.to_f32() + 0.5) * step_w
+        let lit = gr >= frac * 0.92
+        let col = if !lit {
+            theme.track_bg
+        } else if frac > 0.65 {
+            theme.meter_red
+        } else {
+            theme.meter_amber
+        }
+        let st = ui.canvas.StrokeStyle { width: step_w * 0.65, ink: col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(x, cy - bar_h * 0.4), ui.canvas.Pt.new(x, cy + bar_h * 0.4), st)
+    }
+}
+
+/// Draws a compact multi-band spectrum bar analyzer (<= 18 strokes).
+pub fn draw_spectrum_bars_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    bands: [f32],
+    theme: HardwareTheme,
+) {
+    let count = if bands.len() > 16u64 { 16u64 } else { bands.len() }
+    if count == 0u64 { return }
+    let step_w = w / count.to_f32()
+    let bot = h - 3.0
+    let max_h = if h > 8.0 { h - 6.0 } else { 4.0 }
+    for i in 0..count {
+        let v = clamp_01(bands[i])
+        let x = (i.to_f32() + 0.5) * step_w
+        let top = bot - v * max_h
+        let col = if v > 0.85 { theme.meter_red } else if v > 0.6 { theme.meter_amber } else { theme.accent }
+        let st = ui.canvas.StrokeStyle { width: step_w * 0.62, ink: col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(x, bot), ui.canvas.Pt.new(x, top), st)
+    }
+}
+
+/// Composable Gain Reduction meter widget over `ui.View<Msg>`.
+pub fn gr_meter<Msg>(
+    mut v: ui.View<Msg>,
+    key: str,
+    label: str,
+    gr_norm: f32,
+    w: f32,
+    h: f32,
+    theme: HardwareTheme,
+) {
+    let lbl_st = v.style(ui.Style { color: .Some(theme.text_muted), font: ui.Font { scale: 0.75 } })
+    v.col(key, ui.Box { w: .Fixed { pt: w + 6.0 }, h: .Hug, align: .Center, gap: 2.0 }) { mut v =>
+        v.canvas("gr", ui.Size { w: w, h: h }) { mut c, _ =>
+            draw_gr_meter_canvas(mut c, w, h, gr_norm, theme)
+        }
+        v.text("lbl", label, lbl_st)
+    }
+}
