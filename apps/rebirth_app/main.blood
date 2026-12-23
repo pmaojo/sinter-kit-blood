@@ -1,0 +1,120 @@
+namespace rebirth_app
+
+@derive(Copy, Eq)
+pub enum RebirthMsg {
+    TogglePlay,
+    CycleTheme,
+    ToggleGlitch,
+    PulseStep,
+}
+
+@derive(Copy)
+pub struct RebirthState {
+    pub playing: bool = false,
+    pub glitch_on: bool = false,
+    pub theme_idx: u8 = 0u8,
+    pub step: u8 = 0u8,
+    pub cutoff_norm: f32 = 0.36,
+    pub reso_norm: f32 = 0.72,
+    pub env_mod_norm: f32 = 0.58,
+    pub decay_norm: f32 = 0.30,
+    pub accent_norm: f32 = 0.76,
+    pub level_norm: f32 = 0.74,
+    pub dx7_fm_norm: f32 = 0.48,
+    pub dx7_wobble_norm: f32 = 0.42,
+    pub vu_l: sinter_ui.VuBallistics = sinter_ui.VuBallistics {},
+    pub vu_r: sinter_ui.VuBallistics = sinter_ui.VuBallistics {},
+}
+
+fn current_theme(idx: u8) -> sinter_ui.HardwareTheme {
+    if idx == 1u8 {
+        sinter_ui.theme_by_name("studio_dark")
+    } else if idx == 2u8 {
+        sinter_ui.theme_by_name("tr808_charcoal")
+    } else {
+        sinter_ui.theme_by_name("rebirth_silver")
+    }
+}
+
+pub fn draw_app(s: RebirthState, mut v: ui.View<RebirthMsg>) {
+    let theme = current_theme(s.theme_idx)
+    let dark = sinter_ui.theme_by_name("studio_dark")
+    let root_st = v.style(ui.Style { bg: .Some(dark.chassis), pad: ui.Insets.all(16.0) })
+    let title_st = v.style(ui.Style { color: .Some(dark.text_primary), font: ui.Font { scale: 1.15 } })
+    let panel_st = v.style(ui.Style {
+        bg: .Some(theme.chassis),
+        border: .Some(theme.border),
+        border_w: 1.5,
+        radius: 8.0,
+        pad: ui.Insets.all(12.0),
+    })
+    let fx_st = v.style(ui.Style {
+        bg: .Some(dark.surface),
+        border: .Some(dark.border),
+        border_w: 1.5,
+        radius: 8.0,
+        pad: ui.Insets.all(12.0),
+    })
+    let p_title = v.style(ui.Style { color: .Some(theme.text_primary) })
+    let play_lbl = if s.playing { "STOP" } else { "PLAY" }
+    let gl_lbl = if s.glitch_on { "GLITCH: ON" } else { "GLITCH: OFF" }
+
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: root_st }) { mut v =>
+        v.row("transport", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 10.0 }) { mut v =>
+            v.text("title", "REBIRTH RB-338 + DX7 + GLITCH // SINTER KIT BLOOD", title_st)
+            sinter_ui.led(mut v, "beat_led", "BEAT", s.playing, dark)
+            v.button("play_btn", play_lbl, RebirthMsg.TogglePlay)
+            v.button("step_btn", "STEP", RebirthMsg.PulseStep)
+            v.button("glitch_btn", gl_lbl, RebirthMsg.ToggleGlitch)
+            v.button("theme_btn", "THEME", RebirthMsg.CycleTheme)
+        }
+
+        v.row("tb303", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 14.0, style: panel_st }) { mut v =>
+            v.text("tb_lbl", "TB-303", p_title)
+            sinter_ui.knob(mut v, "cutoff", "CUTOFF", s.cutoff_norm, 54.0, theme)
+            sinter_ui.knob(mut v, "reso", "RESO", s.reso_norm, 54.0, theme)
+            sinter_ui.knob(mut v, "env", "ENV MOD", s.env_mod_norm, 54.0, theme)
+            sinter_ui.knob(mut v, "dec", "DECAY", s.decay_norm, 54.0, theme)
+            sinter_ui.knob(mut v, "acc", "ACCENT", s.accent_norm, 54.0, theme)
+            sinter_ui.fader(mut v, "lvl", "LEVEL", s.level_norm, 32.0, 96.0, theme)
+            sinter_ui.vu_meter(mut v, "vu_l", "L", s.vu_l, 20.0, 96.0, theme)
+            sinter_ui.vu_meter(mut v, "vu_r", "R", s.vu_r, 20.0, 96.0, theme)
+        }
+
+        v.row("dx7_glitch", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 16.0, style: fx_st }) { mut v =>
+            v.text("dx_lbl", "DX7 + GLITCH MASTER", title_st)
+            sinter_ui.knob(mut v, "dx_fm", "FM IDX", s.dx7_fm_norm, 52.0, dark)
+            sinter_ui.knob(mut v, "dx_wob", "WOBBLE", s.dx7_wobble_norm, 52.0, dark)
+            sinter_ui.led(mut v, "gl_led", "GLITCH", s.glitch_on, dark)
+        }
+    }
+}
+
+pub fn on_msg(mut s: RebirthState, move msg: RebirthMsg, mut _cmds: ui.Cmds<RebirthMsg>) {
+    match move msg {
+        RebirthMsg.TogglePlay => {
+            s.playing = !s.playing
+            let tgt = if s.playing { 0.80 } else { 0.0 }
+            let _ = s.vu_l.step(tgt, 0.05)
+            let _ = s.vu_r.step(tgt * 0.94, 0.05)
+        }
+        RebirthMsg.CycleTheme => s.theme_idx = (s.theme_idx + 1u8) % 3u8,
+        RebirthMsg.ToggleGlitch => {
+            s.glitch_on = !s.glitch_on
+            let _ = s.vu_l.step(if s.glitch_on { 0.92 } else { 0.35 }, 0.05)
+            let _ = s.vu_r.step(if s.glitch_on { 0.88 } else { 0.32 }, 0.05)
+        }
+        RebirthMsg.PulseStep => {
+            s.step = (s.step + 1u8) % 16u8
+            let lvl = if (s.step % 4u8) == 0u8 { 0.95 } else { 0.62 }
+            let _ = s.vu_l.step(lvl, 0.05)
+            let _ = s.vu_r.step(lvl * 0.92, 0.05)
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.app.run("ReBirth Sinter Kit Blood", 860.0, 420.0, RebirthState {}, draw_app, on_msg)
+    }
+}

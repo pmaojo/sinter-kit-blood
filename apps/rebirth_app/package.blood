@@ -1,0 +1,23 @@
+/// `rebirth_app`: native desktop ReBirth RB-338 + DX7 + Glitch FX app built directly in Blood.
+Package {
+    name: "rebirth_app"
+    entry: "rebirth_app.main"
+    caps: [.Fs, .Env]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_dsp", caps: [.Fs] },
+        Dep { name: "sinter_instruments", caps: [.Fs] },
+        Dep { name: "sinter_engine", caps: [.Fs] },
+        Dep { name: "sinter_ui" },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+    ]
+    batches: [
+        Batch {
+            name: "rebirth_app"
+            include: ["apps/rebirth_app/*.blood"]
+            exclude: ["apps/rebirth_app/*_tests.blood"]
+        }
+    ]
+}

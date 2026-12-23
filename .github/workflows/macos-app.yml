@@ -1,0 +1,32 @@
+name: macOS App (Blood)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood v0.0.20 (arm64 macOS)
+        run: |
+          mkdir -p "$HOME/.blood"
+          curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.20/blood-v0.0.20-aarch64-apple-darwin.tar.gz \
+            | tar -xz -C "$HOME/.blood"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Check workspace & build .app
+        run: |
+          blood pkg fetch || true
+          blood check
+          chmod +x scripts/build-macos-app.sh
+          ./scripts/build-macos-app.sh
+      - name: Zip .app bundle
+        run: |
+          cd dist
+          zip -r "../ReBirth-Sinter-Kit-macOS.zip" "ReBirth Sinter Kit.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReBirth-Sinter-Kit-macOS
+          path: ReBirth-Sinter-Kit-macOS.zip
