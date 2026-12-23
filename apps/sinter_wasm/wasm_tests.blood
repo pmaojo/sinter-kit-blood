@@ -1,0 +1,20 @@
+namespace sinter_wasm
+
+test "sinter_wasm renders audible stereo blocks for all 12 engines" {
+    assert sinter_engine_count() == 12u32
+    let blk: u64 = 256u64
+    let l = Vec.with_capacity<f32>(blk)
+    let r = Vec.with_capacity<f32>(blk)
+    for _ in 0..blk { l.push(0.0); r.push(0.0) }
+
+    for id in 0..12u32 {
+        let rendered = sinter_render_note(
+            id, 48u32, 0.9, 1800.0, 0.4, 0.8, 48000.0,
+            mut l.items.slice_mut(0, blk),
+            mut r.items.slice_mut(0, blk),
+        )
+        assert rendered == 256u32
+        let m = sinter_synth.measure_block(l.view_of(), r.view_of())
+        assert m.peak_mono() > 0.001
+    }
+}

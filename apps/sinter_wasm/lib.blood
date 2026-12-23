@@ -1,0 +1,92 @@
+namespace sinter_wasm
+
+/// Returns the number of built-in Sinter Kit Blood instrument engines (12).
+@export("sinter_engine_count")
+pub fn sinter_engine_count() -> u32 {
+    12u32
+}
+
+/// Renders one stereo note-burst from any of the 12 built-in Blood instrument engines
+/// (`engine_id` in `0..12`) directly into `out_l` / `out_r` at `sample_rate` Hz.
+/// Returns the number of stereo frames rendered.
+@export("sinter_render_note")
+pub fn sinter_render_note(
+    engine_id: u32,
+    note: u32,
+    velocity: f32,
+    cutoff: f32,
+    reso: f32,
+    level: f32,
+    sample_rate: f32,
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> u32 {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    if n == 0u64 {
+        return 0u32
+    }
+    for i in 0..n {
+        out_l[i] = 0.0
+        out_r[i] = 0.0
+    }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let midi = if note > 127u32 { 60u8 } else { note.to_u8() }
+    let eid = sinter_protocol.EngineId.new(0u32)
+    let evs: Vec<sinter_protocol.EngineEvent> = [
+        sinter_protocol.EngineEvent.note_on(eid, 0u32, midi, velocity),
+    ]
+    let p_cut = sinter_protocol.ParamId.new(1u32)
+    let p_res = sinter_protocol.ParamId.new(2u32)
+    let p_lvl = sinter_protocol.ParamId.new(5u32)
+
+    if engine_id == 0u32 {
+        let e = sinter_instruments.PolyVaSynth.new(4u64, sr)
+        e.set_param(p_cut, cutoff); e.set_param(p_res, reso); e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 1u32 {
+        let e = sinter_instruments.MonoAcidSynth.new(sr)
+        e.set_param(p_cut, cutoff); e.set_param(p_res, reso); e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 2u32 {
+        let e = sinter_instruments.DubstepWobbleSynth.new(sr)
+        e.set_param(p_cut, cutoff); e.set_param(p_res, reso); e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 3u32 {
+        let e = sinter_instruments.ElectricPianoSynth.new(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 4u32 {
+        let e = sinter_instruments.DrawbarOrganSynth.new(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 5u32 {
+        let e = sinter_instruments.EnsembleKeysSynth.string_machine(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 6u32 {
+        let e = sinter_instruments.EnsembleKeysSynth.tape_keys(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 7u32 {
+        let e = sinter_instruments.PluckedGuitarSynth.new(sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 8u32 {
+        let e = sinter_instruments.Fm4OpSynth.new(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 9u32 {
+        let e = sinter_instruments.PocketSynth.new(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else if engine_id == 10u32 {
+        let e = sinter_instruments.DrumSynth.new(4u64, sr)
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    } else {
+        let e = sinter_instruments.SliceSamplerSynth.new_with_builtin_loop()
+        e.set_param(p_lvl, level)
+        e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    }
+    n.to_u32()
+}

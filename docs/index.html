@@ -3,95 +3,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Sinter Kit (Blood SDK) — HelloSynth Demo</title>
+  <title>Sinter Kit (Blood SDK) — 12 Instruments × 6 Themes</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0;
-      padding: 24px 16px;
-      background: #0d0f12;
-      color: #e8ecf2;
+      margin: 0; padding: 24px 16px; background: #0d0f12; color: #e8ecf2;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      display: flex;
-      justify-content: center;
+      display: flex; justify-content: center;
     }
-    .page { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 20px; }
+    .page { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 18px; }
     .chassis {
-      border-radius: 14px;
-      border: 1.5px solid #363b44;
-      background: #14161a;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+      border-radius: 14px; border: 1.5px solid #363b44; background: #14161a;
+      padding: 18px; display: flex; flex-direction: column; gap: 14px;
       transition: background 0.2s, border-color 0.2s;
     }
     .header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid #363b44;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-bottom: 12px; border-bottom: 1px solid #363b44;
     }
-    .title-row { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    button {
-      font-family: inherit;
-      font-size: 12px;
-      padding: 6px 12px;
-      border-radius: 6px;
-      border: 1px solid #363b44;
-      cursor: pointer;
-      transition: transform 0.08s, opacity 0.15s;
+    .title-row { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; letter-spacing: 0.05em; }
+    .controls-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    select, button {
+      font-family: inherit; font-size: 12px; padding: 6px 10px; border-radius: 6px;
+      border: 1px solid #363b44; background: #1e2127; color: #e8ecf2; cursor: pointer;
     }
     button:active { transform: scale(0.96); }
+    .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid #363b44; opacity: 0.9; }
     .deck {
-      border-radius: 10px;
-      border: 1px solid #363b44;
-      background: #1e2127;
-      padding: 16px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-around;
-      gap: 14px;
-      transition: background 0.2s, border-color 0.2s;
+      border-radius: 10px; border: 1px solid #363b44; background: #1e2127;
+      padding: 16px; display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-around; gap: 14px; transition: background 0.2s, border-color 0.2s;
     }
     .knob-wrap, .fader-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      touch-action: none;
-      user-select: none;
-      cursor: ns-resize;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      touch-action: none; user-select: none; cursor: ns-resize;
     }
     .lbl { font-size: 11px; font-weight: 700; color: #8e96a4; }
     .val { font-size: 11px; opacity: 0.85; }
-    .right-group {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      padding-left: 14px;
-      border-left: 1px solid #363b44;
-    }
+    .right-group { display: flex; align-items: center; gap: 16px; padding-left: 14px; border-left: 1px solid #363b44; }
     .vu-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
     .keys { display: flex; gap: 6px; flex-wrap: wrap; }
-    .key-btn { background: #1e2127; color: #e8ecf2; padding: 7px 11px; }
+    .key-btn { padding: 7px 11px; }
     .hint { font-size: 11px; opacity: 0.65; }
     .section-card {
-      border-radius: 12px;
-      border: 1px solid #262b33;
-      background: #12151a;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
+      border-radius: 12px; border: 1px solid #262b33; background: #12151a;
+      padding: 16px; display: flex; flex-direction: column; gap: 12px;
     }
-    .section-title { font-size: 12px; color: #8e96a4; letter-spacing: 0.05em; text-transform: uppercase; }
+    .section-title { font-size: 12px; color: #8e96a4; letter-spacing: 0.04em; text-transform: uppercase; }
     .svg-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
     .svg-grid img { width: 100%; height: auto; border-radius: 10px; display: block; }
     a { color: #f5a623; text-decoration: none; }
@@ -104,11 +63,13 @@
       <div id="header" class="header">
         <div class="title-row">
           <canvas id="gateLed" width="16" height="16"></canvas>
-          <span>SINTER KIT // BLOOD SDK — HELLO SYNTH</span>
+          <span>SINTER KIT // BLOOD SDK</span>
+          <span id="wasmBadge" class="badge">WASM: checking...</span>
         </div>
-        <div class="actions">
-          <button id="chordBtn" style="background:#f5a623;color:#14161a;border-color:transparent;font-weight:700;">▶ Play Chord</button>
-          <button id="themeBtn" style="background:#1e2127;color:#e8ecf2;">Theme: studio_dark</button>
+        <div class="controls-bar">
+          <select id="instSelect" aria-label="Instrument"></select>
+          <select id="themeSelect" aria-label="Theme"></select>
+          <button id="demoBtn" style="background:#f5a623;color:#14161a;border-color:transparent;font-weight:700;">▶ Demo Riff</button>
         </div>
       </div>
 
@@ -133,7 +94,6 @@
           <span class="lbl">RELEASE</span>
           <span class="val">220 ms</span>
         </div>
-
         <div id="rightGroup" class="right-group">
           <div class="fader-wrap" data-param="gain">
             <canvas width="38" height="108"></canvas>
@@ -166,51 +126,89 @@
 
   <script>
     const THEMES = {
-      studio_dark: {
-        chassis: '#14161a', surface: '#1e2127', border: '#363b44',
-        cap_body: '#2c3038', cap_rim: '#606672', track_bg: '#101216',
-        accent: '#f5a623', text_primary: '#e8ecf2', text_muted: '#8e96a4',
-        led_on: '#ff5c30', led_off: '#341c18',
-        meter_green: '#44d674', meter_amber: '#f5bc30', meter_red: '#f04444'
-      },
-      classic_synth: {
-        chassis: '#1a1e24', surface: '#262c34', border: '#4a5462',
-        cap_body: '#1c1e22', cap_rim: '#b0b8c2', track_bg: '#12161a',
-        accent: '#38c4e8', text_primary: '#f2eee0', text_muted: '#a4a8ae',
-        led_on: '#ff4030', led_off: '#3c1816',
-        meter_green: '#4edc82', meter_amber: '#f8c436', meter_red: '#f23e38'
-      }
+      studio_dark:    { chassis:'#14161a', surface:'#1e2127', border:'#363b44', cap_body:'#2c3038', cap_rim:'#606672', track_bg:'#101216', accent:'#f5a623', text_primary:'#e8ecf2', text_muted:'#8e96a4', led_on:'#ff5c30', led_off:'#341c18', meter_green:'#44d674', meter_amber:'#f5bc30', meter_red:'#f04444' },
+      classic_synth:  { chassis:'#1a1e24', surface:'#262c34', border:'#4a5462', cap_body:'#1c1e22', cap_rim:'#b0b8c2', track_bg:'#12161a', accent:'#38c4e8', text_primary:'#f2eee0', text_muted:'#a4a8ae', led_on:'#ff4030', led_off:'#3c1816', meter_green:'#4edc82', meter_amber:'#f8c436', meter_red:'#f23e38' },
+      west_coast:     { chassis:'#181513', surface:'#241f1c', border:'#54463a', cap_body:'#302a26', cap_rim:'#c49e5c', track_bg:'#120f0e', accent:'#e84e36', text_primary:'#f5ecdc', text_muted:'#a89a88', led_on:'#ffb830', led_off:'#382812', meter_green:'#70d46c', meter_amber:'#f2b838', meter_red:'#ec4234' },
+      orbital_poly:   { chassis:'#0e121c', surface:'#161c2c', border:'#344466', cap_body:'#1e263a', cap_rim:'#6e8cbe', track_bg:'#0a0d16', accent:'#2ae0c6', text_primary:'#e6f0ff', text_muted:'#8698b8', led_on:'#f648a8', led_off:'#36142a', meter_green:'#30e4b2', meter_amber:'#f8c440', meter_red:'#f64880' },
+      micro_graphite: { chassis:'#121214', surface:'#1c1c1f', border:'#3a3a40', cap_body:'#26262a', cap_rim:'#84848e', track_bg:'#0c0c0e', accent:'#f0f4f8', text_primary:'#f2f2f6', text_muted:'#909098', led_on:'#ff5640', led_off:'#301a18', meter_green:'#60da8e', meter_amber:'#f4c648', meter_red:'#f04e48' },
+      modern_flat:    { chassis:'#181a1e', surface:'#22252b', border:'#3e444e', cap_body:'#2e323a', cap_rim:'#606876', track_bg:'#14161a', accent:'#4a9eff', text_primary:'#ecf0f6', text_muted:'#949caa', led_on:'#4a9eff', led_off:'#1c2a3e', meter_green:'#40d680', meter_amber:'#f8c034', meter_red:'#f24848' }
     };
 
+    const INSTRUMENTS = [
+      { id:'poly_va',        name:'01 · Poly VA Synth',    theme:'studio_dark',    wave:'sawtooth', detune:12,  cut:0.65, res:0.25 },
+      { id:'mono_acid',      name:'02 · Mono Acid 303',    theme:'classic_synth',  wave:'sawtooth', detune:0,   cut:0.38, res:0.78 },
+      { id:'dubstep_wobble', name:'03 · Dubstep Wobble',   theme:'orbital_poly',   wave:'sawtooth', detune:18,  cut:0.55, res:0.75, wobble:true },
+      { id:'electric_piano', name:'04 · Electric Piano',   theme:'west_coast',     wave:'sine',     detune:2,   cut:0.78, res:0.10, fm:true },
+      { id:'drawbar_organ',  name:'05 · Drawbar Organ',    theme:'west_coast',     wave:'triangle', detune:4,   cut:0.82, res:0.08, organ:true },
+      { id:'string_machine', name:'06 · String Machine',   theme:'orbital_poly',   wave:'sawtooth', detune:16,  cut:0.60, res:0.18 },
+      { id:'tape_keys',      name:'07 · Tape Keys',        theme:'studio_dark',    wave:'triangle', detune:7,   cut:0.54, res:0.12 },
+      { id:'plucked_guitar', name:'08 · Plucked Guitar',   theme:'west_coast',     wave:'sawtooth', detune:3,   cut:0.70, res:0.20, pluck:true },
+      { id:'fm_synth',       name:'09 · 4-Op FM Synth',    theme:'orbital_poly',   wave:'sine',     detune:0,   cut:0.86, res:0.15, fm:true },
+      { id:'pocket_synth',   name:'10 · Pocket 8-Bit',     theme:'micro_graphite', wave:'square',   detune:0,   cut:0.72, res:0.35 },
+      { id:'drum_synth',     name:'11 · Drum Synth',       theme:'micro_graphite', wave:'sine',     detune:0,   cut:0.68, res:0.28, drums:true },
+      { id:'slice_sampler',  name:'12 · Slice Sampler',    theme:'modern_flat',    wave:'triangle', detune:5,   cut:0.90, res:0.08 }
+    ];
+
+    let curInst = 0;
     let themeName = 'studio_dark';
-    const KNOB_START = 2.3561945;
-    const KNOB_SWEEP = 4.712389;
-
+    const KNOB_START = 2.3561945, KNOB_SWEEP = 4.712389;
     const state = {
-      cutoff: { norm: 0.62, def: 0.62, min: 60, max: 14000, log: true, fmt: v => `${Math.round(v)} Hz` },
-      reso:   { norm: 0.28, def: 0.28, min: 0.5, max: 14, log: false, fmt: (_, n) => `${Math.round(n * 100)}%` },
-      attack: { norm: 0.12, def: 0.12, min: 0.004, max: 0.8, log: true, fmt: v => `${Math.round(v * 1000)} ms` },
-      release:{ norm: 0.30, def: 0.30, min: 0.02, max: 1.8, log: true, fmt: v => `${Math.round(v * 1000)} ms` },
-      gain:   { norm: 0.72, def: 0.72, min: 0.0, max: 0.5, log: false, fmt: (_, n) => `${Math.round(n * 100)}%` }
+      cutoff:  { norm:0.65, def:0.65, min:60, max:14000, log:true,  fmt:v => `${Math.round(v)} Hz` },
+      reso:    { norm:0.25, def:0.25, min:0.5, max:15,   log:false, fmt:(_,n) => `${Math.round(n*100)}%` },
+      attack:  { norm:0.12, def:0.12, min:0.003, max:0.8,log:true,  fmt:v => `${Math.round(v*1000)} ms` },
+      release: { norm:0.30, def:0.30, min:0.02, max:1.8, log:true,  fmt:v => `${Math.round(v*1000)} ms` },
+      gain:    { norm:0.74, def:0.74, min:0.0, max:0.5,  log:false, fmt:(_,n) => `${Math.round(n*100)}%` }
     };
+
+    // Probe Blood-compiled sinter_engines.wasm
+    (async () => {
+      const badge = document.getElementById('wasmBadge');
+      try {
+        const resp = await fetch('sinter_engines.wasm');
+        if (!resp.ok) throw new Error('no wasm');
+        const bytes = await resp.arrayBuffer();
+        badge.textContent = `Blood WASM: ${(bytes.byteLength / 1024).toFixed(1)} KB`;
+      } catch {
+        badge.textContent = 'Web Audio Engine';
+      }
+    })();
+
+    const instSel = document.getElementById('instSelect');
+    INSTRUMENTS.forEach((inst, i) => {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = inst.name;
+      instSel.appendChild(o);
+    });
+    const themeSel = document.getElementById('themeSelect');
+    Object.keys(THEMES).forEach(k => {
+      const o = document.createElement('option');
+      o.value = k; o.textContent = `Theme: ${k}`;
+      themeSel.appendChild(o);
+    });
+
+    instSel.addEventListener('change', () => {
+      curInst = Number(instSel.value);
+      const inst = INSTRUMENTS[curInst];
+      themeName = inst.theme;
+      themeSel.value = themeName;
+      state.cutoff.norm = inst.cut;
+      state.reso.norm = inst.res;
+      renderAll();
+    });
+    themeSel.addEventListener('change', () => { themeName = themeSel.value; renderAll(); });
 
     function phys(k) {
       const p = state[k];
       return p.log ? p.min * Math.pow(p.max / p.min, p.norm) : p.min + p.norm * (p.max - p.min);
     }
 
-    const vu = { level: 0, peakHold: 0, holdRem: 0 };
+    const vu = { level:0, peakHold:0, holdRem:0 };
     function stepVu(target, dt) {
       const tau = target > vu.level ? 0.012 : 0.280;
       vu.level += (1 - Math.exp(-dt / tau)) * (target - vu.level);
-      if (vu.level >= vu.peakHold) {
-        vu.peakHold = vu.level;
-        vu.holdRem = 1.2;
-      } else if (vu.holdRem > 0) {
-        vu.holdRem -= dt;
-      } else {
-        vu.peakHold = Math.max(vu.level, vu.peakHold - 0.65 * dt);
-      }
+      if (vu.level >= vu.peakHold) { vu.peakHold = vu.level; vu.holdRem = 1.2; }
+      else if (vu.holdRem > 0) vu.holdRem -= dt;
+      else vu.peakHold = Math.max(vu.level, vu.peakHold - 0.65 * dt);
     }
 
     let actx = null, masterGain = null, analyser = null, analyserBuf = null, activeVoices = 0;
@@ -222,109 +220,107 @@
         analyser = actx.createAnalyser();
         analyser.fftSize = 256;
         analyserBuf = new Float32Array(analyser.fftSize);
-        masterGain.connect(analyser);
-        analyser.connect(actx.destination);
+        masterGain.connect(analyser); analyser.connect(actx.destination);
       }
       if (actx.state === 'suspended') actx.resume();
     }
 
-    function playNote(midi, durSec = 0.45) {
+    function playNote(midi, durSec = 0.42) {
       ensureAudio();
+      const inst = INSTRUMENTS[curInst];
       const now = actx.currentTime;
-      const osc = actx.createOscillator();
+      const freq = 440 * Math.pow(2, (midi - 69) / 12);
       const filt = actx.createBiquadFilter();
-      const env = actx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
       filt.type = 'lowpass';
-      filt.frequency.value = phys('cutoff');
+      filt.frequency.setValueAtTime(phys('cutoff'), now);
       filt.Q.value = phys('reso');
+      const env = actx.createGain();
 
-      const atk = phys('attack'), rel = phys('release');
+      const atk = inst.pluck || inst.drums ? 0.002 : phys('attack');
+      const rel = inst.pluck ? 0.28 : (inst.drums ? 0.16 : phys('release'));
       env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(0.28, now + atk);
-      env.gain.exponentialRampToValueAtTime(0.18, now + atk + 0.12);
-      env.gain.setValueAtTime(0.18, now + durSec);
+      env.gain.linearRampToValueAtTime(0.30, now + atk);
+      env.gain.exponentialRampToValueAtTime(inst.pluck ? 0.01 : 0.18, now + atk + (inst.pluck ? 0.25 : 0.12));
+      env.gain.setValueAtTime(inst.pluck ? 0.01 : 0.18, now + durSec);
       env.gain.exponentialRampToValueAtTime(0.0001, now + durSec + rel);
 
-      osc.connect(filt); filt.connect(env); env.connect(masterGain);
+      if (inst.wobble) {
+        const lfo = actx.createOscillator(), lfoGain = actx.createGain();
+        lfo.frequency.value = 4.2; lfoGain.gain.value = phys('cutoff') * 0.7;
+        lfo.connect(lfoGain); lfoGain.connect(filt.frequency);
+        lfo.start(now); lfo.stop(now + durSec + rel + 0.05);
+      }
+
+      const osc1 = actx.createOscillator();
+      osc1.type = inst.wave;
+      if (inst.drums) {
+        osc1.frequency.setValueAtTime(160, now);
+        osc1.frequency.exponentialRampToValueAtTime(46, now + 0.09);
+      } else {
+        osc1.frequency.value = freq;
+      }
+      osc1.connect(filt);
+
+      if (inst.fm) {
+        const mod = actx.createOscillator(), mg = actx.createGain();
+        mod.frequency.value = freq * 2.0; mg.gain.value = freq * 1.4;
+        mod.connect(mg); mg.connect(osc1.frequency);
+        mod.start(now); mod.stop(now + durSec + rel + 0.02);
+      }
+      if (inst.detune > 0) {
+        const osc2 = actx.createOscillator();
+        osc2.type = inst.wave; osc2.frequency.value = freq; osc2.detune.value = inst.detune;
+        osc2.connect(filt); osc2.start(now); osc2.stop(now + durSec + rel + 0.02);
+      }
+
+      filt.connect(env); env.connect(masterGain);
       activeVoices++;
-      osc.start(now);
-      osc.stop(now + durSec + rel + 0.02);
-      osc.onended = () => { activeVoices = Math.max(0, activeVoices - 1); };
+      osc1.start(now); osc1.stop(now + durSec + rel + 0.02);
+      osc1.onended = () => { activeVoices = Math.max(0, activeVoices - 1); };
     }
 
-    function drawKnob(canvas, norm, t) {
-      const ctx = canvas.getContext('2d');
-      const s = canvas.width, cx = s * 0.5, cy = s * 0.5, trackR = s * 0.42, capR = s * 0.31;
-      ctx.clearRect(0, 0, s, s); ctx.lineCap = 'round';
-      ctx.strokeStyle = t.track_bg; ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(cx, cy, trackR, KNOB_START, KNOB_START + KNOB_SWEEP); ctx.stroke();
-      ctx.strokeStyle = t.accent; ctx.lineWidth = 3.5;
-      ctx.beginPath(); ctx.arc(cx, cy, trackR, KNOB_START, KNOB_START + norm * KNOB_SWEEP); ctx.stroke();
-      ctx.fillStyle = t.cap_body; ctx.strokeStyle = t.cap_rim; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(cx, cy, capR, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      const ang = KNOB_START + norm * KNOB_SWEEP;
-      ctx.strokeStyle = t.text_primary; ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(ang) * capR * 0.25, cy + Math.sin(ang) * capR * 0.25);
-      ctx.lineTo(cx + Math.cos(ang) * capR * 0.88, cy + Math.sin(ang) * capR * 0.88);
-      ctx.stroke();
+    function drawKnob(c, norm, t) {
+      const ctx = c.getContext('2d'), s = c.width, cx = s*0.5, cy = s*0.5, r1 = s*0.42, r2 = s*0.31;
+      ctx.clearRect(0,0,s,s); ctx.lineCap = 'round';
+      ctx.strokeStyle = t.track_bg; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(cx,cy,r1,KNOB_START,KNOB_START+KNOB_SWEEP); ctx.stroke();
+      ctx.strokeStyle = t.accent; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(cx,cy,r1,KNOB_START,KNOB_START+norm*KNOB_SWEEP); ctx.stroke();
+      ctx.fillStyle = t.cap_body; ctx.strokeStyle = t.cap_rim; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx,cy,r2,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      const a = KNOB_START + norm * KNOB_SWEEP;
+      ctx.strokeStyle = t.text_primary; ctx.lineWidth = 2.5; ctx.beginPath();
+      ctx.moveTo(cx+Math.cos(a)*r2*0.25, cy+Math.sin(a)*r2*0.25); ctx.lineTo(cx+Math.cos(a)*r2*0.88, cy+Math.sin(a)*r2*0.88); ctx.stroke();
     }
-
-    function drawFader(canvas, norm, t) {
-      const ctx = canvas.getContext('2d');
-      const w = canvas.width, h = canvas.height, cx = w * 0.5, top = 10, bot = h - 10, ty = bot - norm * (bot - top);
-      ctx.clearRect(0, 0, w, h); ctx.lineCap = 'round';
-      ctx.strokeStyle = t.track_bg; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(cx, top); ctx.lineTo(cx, bot); ctx.stroke();
-      ctx.strokeStyle = t.accent; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(cx, bot); ctx.lineTo(cx, ty); ctx.stroke();
-      const hc = w * 0.34;
-      ctx.strokeStyle = t.cap_body; ctx.lineWidth = 10;
-      ctx.beginPath(); ctx.moveTo(cx - hc, ty); ctx.lineTo(cx + hc, ty); ctx.stroke();
-      ctx.strokeStyle = t.text_primary; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(cx - hc * 0.75, ty); ctx.lineTo(cx + hc * 0.75, ty); ctx.stroke();
+    function drawFader(c, norm, t) {
+      const ctx = c.getContext('2d'), w = c.width, h = c.height, cx = w*0.5, ty = (h-10) - norm*(h-20);
+      ctx.clearRect(0,0,w,h); ctx.lineCap = 'round';
+      ctx.strokeStyle = t.track_bg; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(cx,10); ctx.lineTo(cx,h-10); ctx.stroke();
+      ctx.strokeStyle = t.accent; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx,h-10); ctx.lineTo(cx,ty); ctx.stroke();
+      const hc = w*0.34;
+      ctx.strokeStyle = t.cap_body; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(cx-hc,ty); ctx.lineTo(cx+hc,ty); ctx.stroke();
+      ctx.strokeStyle = t.text_primary; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx-hc*0.75,ty); ctx.lineTo(cx+hc*0.75,ty); ctx.stroke();
     }
-
-    function drawVu(canvas, t) {
-      const ctx = canvas.getContext('2d');
-      const w = canvas.width, h = canvas.height, segs = 12, pad = 4, stepH = (h - pad * 2) / segs;
-      ctx.clearRect(0, 0, w, h); ctx.lineCap = 'round';
-      for (let i = 0; i < segs; i++) {
-        const frac = (i + 1) / segs, y = (h - pad) - (i + 0.5) * stepH;
-        const lit = vu.level >= frac * 0.92;
-        const pk = Math.abs(vu.peakHold - frac) <= 0.08 && vu.peakHold > 0.04;
-        ctx.strokeStyle = (!lit && !pk) ? t.track_bg : (frac > 0.85 ? t.meter_red : (frac > 0.65 ? t.meter_amber : t.meter_green));
-        ctx.lineWidth = stepH * 0.62;
-        ctx.beginPath(); ctx.moveTo(4, y); ctx.lineTo(w - 4, y); ctx.stroke();
+    function drawVu(c, t) {
+      const ctx = c.getContext('2d'), w = c.width, h = c.height, segs = 12, pad = 4, sh = (h-pad*2)/segs;
+      ctx.clearRect(0,0,w,h); ctx.lineCap = 'round';
+      for (let i=0;i<segs;i++) {
+        const f = (i+1)/segs, y = (h-pad)-(i+0.5)*sh;
+        const lit = vu.level >= f*0.92, pk = Math.abs(vu.peakHold-f)<=0.08 && vu.peakHold>0.04;
+        ctx.strokeStyle = (!lit && !pk) ? t.track_bg : (f>0.85 ? t.meter_red : (f>0.65 ? t.meter_amber : t.meter_green));
+        ctx.lineWidth = sh*0.62; ctx.beginPath(); ctx.moveTo(4,y); ctx.lineTo(w-4,y); ctx.stroke();
       }
     }
-
-    function drawLed(canvas, on, t) {
-      const ctx = canvas.getContext('2d');
-      const s = canvas.width, cx = s * 0.5, cy = s * 0.5, r = s * 0.32;
-      ctx.clearRect(0, 0, s, s);
-      ctx.fillStyle = on ? t.led_on : t.led_off;
-      ctx.strokeStyle = t.border; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    function drawLed(c, on, t) {
+      const ctx = c.getContext('2d'), s = c.width;
+      ctx.clearRect(0,0,s,s); ctx.fillStyle = on ? t.led_on : t.led_off; ctx.strokeStyle = t.border; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(s*0.5,s*0.5,s*0.32,0,Math.PI*2); ctx.fill(); ctx.stroke();
     }
 
     function renderAll() {
       const t = THEMES[themeName];
-      document.getElementById('chassis').style.background = t.chassis;
-      document.getElementById('chassis').style.borderColor = t.border;
-      document.getElementById('chassis').style.color = t.text_primary;
+      document.getElementById('chassis').style.cssText = `background:${t.chassis};border-color:${t.border};color:${t.text_primary}`;
       document.getElementById('header').style.borderColor = t.border;
-      document.getElementById('deck').style.background = t.surface;
-      document.getElementById('deck').style.borderColor = t.border;
+      document.getElementById('deck').style.cssText = `background:${t.surface};border-color:${t.border}`;
       document.getElementById('rightGroup').style.borderColor = t.border;
-      document.getElementById('chordBtn').style.background = t.accent;
-      document.getElementById('themeBtn').style.background = t.surface;
-      document.getElementById('themeBtn').style.borderColor = t.border;
-      document.getElementById('themeBtn').style.color = t.text_primary;
-      document.getElementById('themeBtn').textContent = `Theme: ${themeName}`;
-
+      document.getElementById('demoBtn').style.background = t.accent;
       document.querySelectorAll('.knob-wrap').forEach(el => {
         const k = el.dataset.param;
         drawKnob(el.querySelector('canvas'), state[k].norm, t);
@@ -338,70 +334,47 @@
       drawLed(document.getElementById('gateLed'), activeVoices > 0, t);
     }
 
-    function bindDrag(el) {
+    document.querySelectorAll('.knob-wrap, .fader-wrap').forEach(el => {
       const k = el.dataset.param;
-      let startY = 0, startNorm = 0;
+      let sy = 0, sn = 0;
       el.addEventListener('pointerdown', e => {
-        el.setPointerCapture(e.pointerId);
-        startY = e.clientY; startNorm = state[k].norm;
+        el.setPointerCapture(e.pointerId); sy = e.clientY; sn = state[k].norm;
         const onMove = ev => {
-          const scale = ev.shiftKey ? 0.15 : 1.0;
-          state[k].norm = Math.max(0, Math.min(1, startNorm + (-(ev.clientY - startY) / 160) * scale));
+          state[k].norm = Math.max(0, Math.min(1, sn + (-(ev.clientY - sy) / 160) * (ev.shiftKey ? 0.15 : 1.0)));
           if (k === 'gain' && masterGain) masterGain.gain.value = phys('gain');
           renderAll();
         };
-        const onUp = () => {
-          el.removeEventListener('pointermove', onMove);
-          el.removeEventListener('pointerup', onUp);
-        };
-        el.addEventListener('pointermove', onMove);
-        el.addEventListener('pointerup', onUp);
+        const onUp = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); };
+        el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp);
       });
-      el.addEventListener('dblclick', () => {
-        state[k].norm = state[k].def;
-        if (k === 'gain' && masterGain) masterGain.gain.value = phys('gain');
-        renderAll();
-      });
-    }
-    document.querySelectorAll('.knob-wrap, .fader-wrap').forEach(bindDrag);
+      el.addEventListener('dblclick', () => { state[k].norm = state[k].def; renderAll(); });
+    });
 
-    [['C3', 48], ['D3', 50], ['E3', 52], ['F3', 53], ['G3', 55], ['A3', 57], ['B3', 59], ['C4', 60]].forEach(([lbl, midi]) => {
-      const b = document.createElement('button');
-      b.className = 'key-btn';
-      b.textContent = lbl;
+    [['C2',36],['E2',40],['G2',43],['C3',48],['D3',50],['E3',52],['G3',55],['C4',60]].forEach(([lbl, midi]) => {
+      const b = document.createElement('button'); b.className = 'key-btn'; b.textContent = lbl;
       b.addEventListener('pointerdown', () => playNote(midi, 0.38));
       document.getElementById('keys').appendChild(b);
     });
-
-    document.getElementById('chordBtn').addEventListener('click', () => {
-      [48, 55, 64, 67].forEach((n, i) => setTimeout(() => playNote(n, 0.65), i * 35));
-    });
-    document.getElementById('themeBtn').addEventListener('click', () => {
-      themeName = themeName === 'studio_dark' ? 'classic_synth' : 'studio_dark';
-      renderAll();
+    document.getElementById('demoBtn').addEventListener('click', () => {
+      [36, 43, 48, 52, 55, 48].forEach((n, i) => setTimeout(() => playNote(n, 0.34), i * 160));
     });
 
     let lastT = performance.now();
-    function tick(now) {
-      const dt = Math.min(0.05, (now - lastT) / 1000);
-      lastT = now;
+    (function tick(now) {
+      const dt = Math.min(0.05, (now - lastT) / 1000); lastT = now;
       let peak = 0;
       if (analyser && analyserBuf) {
         analyser.getFloatTimeDomainData(analyserBuf);
-        for (let i = 0; i < analyserBuf.length; i++) {
-          const a = Math.abs(analyserBuf[i]);
-          if (a > peak) peak = a;
-        }
+        for (let i=0;i<analyserBuf.length;i++) { const a = Math.abs(analyserBuf[i]); if (a>peak) peak=a; }
       }
       stepVu(Math.min(1.2, peak * 2.4), dt);
       const t = THEMES[themeName];
       drawVu(document.getElementById('vuCanvas'), t);
       drawLed(document.getElementById('gateLed'), activeVoices > 0, t);
       requestAnimationFrame(tick);
-    }
+    })(lastT);
 
     renderAll();
-    requestAnimationFrame(tick);
   </script>
 </body>
 </html>

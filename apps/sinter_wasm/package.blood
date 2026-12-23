@@ -1,0 +1,26 @@
+/// `sinter_wasm`: WebAssembly / C-ABI entry point exporting all 12 Sinter Kit Blood
+/// instrument engines (`--target wasm32-unknown-unknown --emit cdylib`).
+Package {
+    name: "sinter_wasm"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_instruments", caps: [.Fs] },
+    ]
+    ffi: .Some { value: Ffi {
+        symbols: ["sinter_*"]
+    } }
+    batches: [
+        Batch {
+            name: "sinter_wasm"
+            include: ["apps/sinter_wasm/*.blood"]
+            exclude: ["apps/sinter_wasm/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["apps/sinter_wasm/*_tests.blood"]
+        }
+    ]
+}
