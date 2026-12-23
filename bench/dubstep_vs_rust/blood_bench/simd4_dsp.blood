@@ -1,0 +1,63 @@
+namespace dubstep_bench
+
+/// 4 parallel 4-stage nonlinear ZDF ladder filters in `simd<f32, 4>` (zero unsafe).
+@derive(Copy)
+pub struct Ladder4x4 {
+    pub s0: simd<f32, 4>,
+    pub s1: simd<f32, 4>,
+    pub s2: simd<f32, 4>,
+    pub s3: simd<f32, 4>,
+}
+
+pub fn Ladder4x4.zero() -> Ladder4x4 {
+    let z = std.simd.f32x4.splat(0.0)
+    Ladder4x4 { s0: z, s1: z, s2: z, s3: z }
+}
+
+@inline
+pub fn Ladder4x4.step(mut f: Ladder4x4, x: simd<f32, 4>, g: simd<f32, 4>, res: simd<f32, 4>) -> simd<f32, 4> {
+    let u = audio.tanh7_x4(std.simd.f32x4.sub(x, std.simd.f32x4.mul(res, f.s3)))
+    let t0 = audio.tanh7_x4(f.s0)
+    f.s0 = std.simd.f32x4.fma(g, std.simd.f32x4.sub(u, t0), f.s0)
+    let t1 = audio.tanh7_x4(f.s1)
+    f.s1 = std.simd.f32x4.fma(g, std.simd.f32x4.sub(t0, t1), f.s1)
+    let t2 = audio.tanh7_x4(f.s2)
+    f.s2 = std.simd.f32x4.fma(g, std.simd.f32x4.sub(t1, t2), f.s2)
+    let t3 = audio.tanh7_x4(f.s3)
+    f.s3 = std.simd.f32x4.fma(g, std.simd.f32x4.sub(t2, t3), f.s3)
+    f.s3
+}
+
+/// 4 parallel RBJ biquads in `simd<f32, 4>` using hardware FMA.
+@derive(Copy)
+pub struct Biquad4 {
+    pub b0: simd<f32, 4>,
+    pub b1: simd<f32, 4>,
+    pub b2: simd<f32, 4>,
+    pub a1: simd<f32, 4>,
+    pub a2: simd<f32, 4>,
+    pub z1: simd<f32, 4>,
+    pub z2: simd<f32, 4>,
+}
+
+pub fn Biquad4.from64(b: Biquad) -> Biquad4 {
+    let z = std.simd.f32x4.splat(0.0)
+    Biquad4 {
+        b0: std.simd.f32x4.splat(b.b0.to_f32()),
+        b1: std.simd.f32x4.splat(b.b1.to_f32()),
+        b2: std.simd.f32x4.splat(b.b2.to_f32()),
+        a1: std.simd.f32x4.splat(b.a1.to_f32()),
+        a2: std.simd.f32x4.splat(b.a2.to_f32()),
+        z1: z,
+        z2: z,
+    }
+}
+
+@inline
+pub fn Biquad4.step(mut b: Biquad4, x: simd<f32, 4>) -> simd<f32, 4> {
+    let y = std.simd.f32x4.fma(b.b0, x, b.z1)
+    let t1 = std.simd.f32x4.fma(b.b1, x, b.z2)
+    b.z1 = std.simd.f32x4.sub(t1, std.simd.f32x4.mul(b.a1, y))
+    b.z2 = std.simd.f32x4.sub(std.simd.f32x4.mul(b.b2, x), std.simd.f32x4.mul(b.a2, y))
+    y
+}

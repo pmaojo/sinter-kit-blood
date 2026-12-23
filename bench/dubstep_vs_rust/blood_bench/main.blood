@@ -149,6 +149,7 @@ pub fn main() -> u8 {
         let msg = "BLOOD mean_ns=${mean} p50_ns=${p50} p95_ns=${p95} p99_ns=${p99} checksum_x100=${chk_int}\n"
         let _ = try std.sys.Stdio.write_out(std.bytes.of_str(msg).view_of())
         run_fast_bench()
+        run_simd4_bench()
         0u8
     }
 }
