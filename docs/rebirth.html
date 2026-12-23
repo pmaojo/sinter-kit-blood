@@ -143,7 +143,7 @@
           <span class="screw"></span>
           <canvas id="beatLed" width="14" height="14"></canvas>
           <span>REBIRTH RB-338 + GLITCH FX // SINTER KIT BLOOD</span>
-          <span class="model-tag tag-fx">4-UNIT + SENDS</span>
+          <span id="wasmBadge" class="model-tag tag-fx">WASM: CHECKING...</span>
         </div>
         <div class="row">
           <select id="rackTheme" aria-label="Rack Theme"></select>
@@ -1358,6 +1358,28 @@
     renderFx();
     renderPatternDependent();
     anim();
+
+    // Honest runtime probe: detect whether docs/sinter_engines.wasm includes the ReBirth Blood exports.
+    (async () => {
+      const badge = document.getElementById('wasmBadge');
+      try {
+        const res = await fetch('sinter_engines.wasm');
+        if (!res.ok) throw new Error('missing wasm');
+        const bytes = await res.arrayBuffer();
+        const mod = await WebAssembly.compile(bytes);
+        const exports = WebAssembly.Module.exports(mod).map((e) => e.name);
+        if (exports.includes('sinter_rebirth_acid303_render') && exports.includes('sinter_rebirth_glitch_process')) {
+          badge.textContent = 'WASM: REBIRTH READY';
+          badge.style.background = '#102420'; badge.style.color = '#2ae0c6'; badge.style.borderColor = '#2ae0c6';
+        } else {
+          badge.textContent = 'WASM: 12-ENGINE ONLY (JS DSP)';
+          badge.title = 'Recompila con scripts/build-rebirth-demo.sh para exportar Acid303/DX7/Glitch desde Blood';
+        }
+      } catch {
+        badge.textContent = 'MODE: JS WEB AUDIO';
+        badge.title = 'Recompila con scripts/build-rebirth-demo.sh para cargar sinter_engines.wasm';
+      }
+    })();
   </script>
 </body>
 </html>

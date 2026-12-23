@@ -48,7 +48,20 @@ pub fn run_command(args: [str]) -> u8 needs { std.sys.Fs, std.sys.Stdio } {
         return 1u8
     }
 
-    let help = "usage: sinter_cli <version | catalog | panel [theme] [out.svg]>\n"
+    if cmd == "rebirth-panel" {
+        let theme_name = if args.len() > 1u64 { args[1] } else { "rebirth_silver" }
+        let out_path = if args.len() > 2u64 { args[2] } else { "rebirth_${theme_name}.svg" }
+        let svg = sinter_ui.render_rebirth_rack_svg(theme_name)
+        let res = try std.sys.write_text(out_path, svg)
+        if res.is_ok() {
+            let msg = "wrote ${out_path}\n"
+            let _ = try std.sys.Stdio.write_out(std.bytes.of_str(msg).view_of())
+            return 0u8
+        }
+        return 1u8
+    }
+
+    let help = "usage: sinter_cli <version | catalog | panel [theme] [out.svg] | rebirth-panel [theme] [out.svg]>\n"
     let _ = try std.sys.Stdio.write_out(std.bytes.of_str(help).view_of())
     0u8
 }

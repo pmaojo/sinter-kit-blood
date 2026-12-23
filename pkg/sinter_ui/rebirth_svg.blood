@@ -1,0 +1,96 @@
+namespace sinter_ui
+
+fn push_analog_vu_svg(mut b: std.bytes.Bytes, x: f32, y: f32, w: f32, h: f32, level: f32, label: str) {
+    let cx = x + w * 0.5
+    let cy = y + h * 0.90
+    let r = if h * 0.72 < w * 0.44 { h * 0.72 } else { w * 0.44 }
+    let start: f32 = -2.4207963
+    let red: f32 = -1.2307963
+    let end: f32 = -0.7207963
+    let lvl = if level < 0.0 { 0.0 } else if level > 1.0 { 1.0 } else { level }
+    let na = start + lvl * (end - start)
+
+    b.push_str("<rect x=\"${fmt_f32_1(x)}\" y=\"${fmt_f32_1(y)}\" width=\"${fmt_f32_1(w)}\" height=\"${fmt_f32_1(h)}\" rx=\"5\" fill=\"rgb(243,230,196)\" stroke=\"rgb(107,88,54)\" stroke-width=\"1.5\"/>\n")
+    let sx = cx + std.f32.cos(start) * r
+    let sy = cy + std.f32.sin(start) * r
+    let rx = cx + std.f32.cos(red) * r
+    let ry = cy + std.f32.sin(red) * r
+    let ex = cx + std.f32.cos(end) * r
+    let ey = cy + std.f32.sin(end) * r
+    b.push_str("<path d=\"M ${fmt_f32_1(sx)} ${fmt_f32_1(sy)} A ${fmt_f32_1(r)} ${fmt_f32_1(r)} 0 0 1 ${fmt_f32_1(rx)} ${fmt_f32_1(ry)}\" fill=\"none\" stroke=\"rgb(58,52,40)\" stroke-width=\"1.8\"/>\n")
+    b.push_str("<path d=\"M ${fmt_f32_1(rx)} ${fmt_f32_1(ry)} A ${fmt_f32_1(r)} ${fmt_f32_1(r)} 0 0 1 ${fmt_f32_1(ex)} ${fmt_f32_1(ey)}\" fill=\"none\" stroke=\"rgb(204,42,36)\" stroke-width=\"2.6\"/>\n")
+    let nx = cx + std.f32.cos(na) * (r * 0.96)
+    let ny = cy + std.f32.sin(na) * (r * 0.96)
+    b.push_str("<line x1=\"${fmt_f32_1(cx)}\" y1=\"${fmt_f32_1(cy)}\" x2=\"${fmt_f32_1(nx)}\" y2=\"${fmt_f32_1(ny)}\" stroke=\"rgb(24,20,16)\" stroke-width=\"1.8\" stroke-linecap=\"round\"/>\n")
+    b.push_str("<circle cx=\"${fmt_f32_1(cx)}\" cy=\"${fmt_f32_1(cy)}\" r=\"4\" fill=\"rgb(34,32,28)\"/>\n")
+    b.push_str("<text x=\"${fmt_f32_1(cx)}\" y=\"${fmt_f32_1(y + h * 0.62)}\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"9\" font-weight=\"bold\" fill=\"rgb(58,52,40)\">${label}</text>\n")
+}
+
+/// Generates a full hardware SVG mockup of the ReBirth RB-338 + DX7 + Glitch FX rack
+/// directly from Blood (`sinter_cli rebirth-panel [theme] [out.svg]`).
+pub fn render_rebirth_rack_svg(theme_name: str) -> str {
+    let dark = theme_by_name("studio_dark")
+    let silver = theme_by_name(theme_name)
+    let t808 = theme_by_name("tr808_charcoal")
+    let t909 = theme_by_name("tr909_classic")
+    let vu = VuBallistics.new()
+    let _ = vu.step(0.76, 0.05)
+
+    let b = std.bytes.Bytes.new()
+    b.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"920\" height=\"580\" viewBox=\"0 0 920 580\">\n")
+    b.push_str("<rect width=\"920\" height=\"580\" rx=\"14\" fill=\"rgb(16,18,22)\"/>\n")
+
+    // Transport strip + Twin Analog Needle VUs
+    b.push_str("<rect x=\"18\" y=\"16\" width=\"884\" height=\"86\" rx=\"10\" fill=\"${svg_rgb(dark.chassis)}\" stroke=\"${svg_rgb(dark.border)}\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"36\" y=\"44\" font-family=\"monospace\" font-size=\"14\" font-weight=\"bold\" fill=\"${svg_rgb(dark.text_primary)}\">REBIRTH RB-338 + DX7 + GLITCH FX // SINTER KIT BLOOD</text>\n")
+    b.push_str("<rect x=\"36\" y=\"56\" width=\"104\" height=\"32\" rx=\"4\" fill=\"rgb(16,12,8)\" stroke=\"rgb(43,47,54)\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"88\" y=\"78\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"18\" font-weight=\"bold\" fill=\"rgb(255,106,40)\">140.0</text>\n")
+    push_analog_vu_svg(mut b, 680.0, 28.0, 90.0, 62.0, 0.72, "VU L")
+    push_analog_vu_svg(mut b, 782.0, 28.0, 90.0, 62.0, 0.66, "VU R")
+
+    // TB-303 #1 Silver Unit
+    b.push_str("<rect x=\"18\" y=\"114\" width=\"884\" height=\"118\" rx=\"10\" fill=\"${svg_rgb(silver.chassis)}\" stroke=\"${svg_rgb(silver.border)}\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"36\" y=\"136\" font-family=\"monospace\" font-size=\"12\" font-weight=\"bold\" fill=\"${svg_rgb(silver.text_primary)}\">TB-303 #1 // ACID303 BASSLINE</text>\n")
+    push_knob_svg(mut b, 86.0, 178.0, 56.0, 0.50, "TUNE", "0", silver)
+    push_knob_svg(mut b, 176.0, 178.0, 56.0, 0.24, "CUTOFF", "380Hz", silver)
+    push_knob_svg(mut b, 266.0, 178.0, 56.0, 0.74, "RESO", "74%", silver)
+    push_knob_svg(mut b, 356.0, 178.0, 56.0, 0.58, "ENV MOD", "58%", silver)
+    push_knob_svg(mut b, 446.0, 178.0, 56.0, 0.30, "DECAY", "220ms", silver)
+    push_knob_svg(mut b, 536.0, 178.0, 56.0, 0.78, "ACCENT", "78%", silver)
+    push_fader_svg(mut b, 646.0, 140.0, 62.0, 0.72, "LEVEL", silver)
+    push_vu_svg(mut b, 690.0, 138.0, 74.0, vu, "VU", silver)
+
+    // TR-808 Charcoal Unit with iconic Red/Orange/Yellow/White step buttons
+    b.push_str("<rect x=\"18\" y=\"244\" width=\"884\" height=\"104\" rx=\"10\" fill=\"${svg_rgb(t808.chassis)}\" stroke=\"${svg_rgb(t808.border)}\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"36\" y=\"268\" font-family=\"monospace\" font-size=\"12\" font-weight=\"bold\" fill=\"${svg_rgb(t808.text_primary)}\">TR-808 // RHYTHM COMPOSER (SENDS D/P/E/R)</text>\n")
+    for i in 0..16u64 {
+        let sx = 36.0 + i.to_f32() * 52.0
+        let col = tr808_step_color(i)
+        b.push_str("<rect x=\"${fmt_f32_1(sx)}\" y=\"284\" width=\"44\" height=\"46\" rx=\"4\" fill=\"${svg_rgb(col)}\" stroke=\"rgb(18,18,20)\"/>\n")
+        let led_col = if (i % 4u64) == 0u64 { "rgb(255,30,20)" } else { "rgb(60,20,16)" }
+        b.push_str("<rect x=\"${fmt_f32_1(sx + 14.0)}\" y=\"291\" width=\"16\" height=\"5\" rx=\"2\" fill=\"${led_col}\"/>\n")
+    }
+
+    // TR-909 Classic Warm Grey Unit
+    b.push_str("<rect x=\"18\" y=\"360\" width=\"884\" height=\"92\" rx=\"10\" fill=\"${svg_rgb(t909.chassis)}\" stroke=\"${svg_rgb(t909.border)}\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"36\" y=\"384\" font-family=\"monospace\" font-size=\"12\" font-weight=\"bold\" fill=\"${svg_rgb(t909.text_primary)}\">TR-909 // RHYTHM COMPOSER (CH/OH CHOKE)</text>\n")
+    for i in 0..16u64 {
+        let sx = 36.0 + i.to_f32() * 52.0
+        let on = (i % 4u64) == 0u64 || i == 14u64
+        let fill = if on { "rgb(242,138,56)" } else { "rgb(216,213,204)" }
+        b.push_str("<rect x=\"${fmt_f32_1(sx)}\" y=\"398\" width=\"44\" height=\"38\" rx=\"4\" fill=\"${fill}\" stroke=\"rgb(86,84,78)\"/>\n")
+    }
+
+    // Glitch FX Master Insert Strip
+    b.push_str("<rect x=\"18\" y=\"464\" width=\"884\" height=\"98\" rx=\"10\" fill=\"rgb(20,15,30)\" stroke=\"rgb(78,52,104)\" stroke-width=\"1.5\"/>\n")
+    b.push_str("<text x=\"36\" y=\"488\" font-family=\"monospace\" font-size=\"12\" font-weight=\"bold\" fill=\"rgb(244,114,182)\">GLITCH FX // MASTER INSERT (13 LANES · RING BUFFER)</text>\n")
+    let pads: Vec<str> = ["STUTTER", "TAPE STOP", "REVERSO", "ESTIRAR", "LOFI", "DIST", "GATER", "DELAY"]
+    for i in 0..pads.len() {
+        let px = 36.0 + i.to_f32() * 105.0
+        b.push_str("<rect x=\"${fmt_f32_1(px)}\" y=\"502\" width=\"96\" height=\"42\" rx=\"6\" fill=\"rgb(30,22,40)\" stroke=\"rgb(78,52,104)\"/>\n")
+        b.push_str("<text x=\"${fmt_f32_1(px + 48.0)}\" y=\"527\" text-anchor=\"middle\" font-family=\"monospace\" font-size=\"10\" font-weight=\"bold\" fill=\"rgb(245,208,254)\">${pads[i]}</text>\n")
+    }
+
+    b.push_str("</svg>\n")
+    b.to_str()
+}

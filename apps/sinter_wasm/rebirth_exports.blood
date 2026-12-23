@@ -1,0 +1,142 @@
+namespace sinter_wasm
+
+/// Renders one stereo note burst from Blood's `Acid303` engine into `out_l` / `out_r`.
+@export("sinter_rebirth_acid303_render")
+pub fn sinter_rebirth_acid303_render(
+    note: u32,
+    accent: u32,
+    slide: u32,
+    wave: u32,
+    cutoff: f32,
+    reso: f32,
+    env_mod: f32,
+    decay_s: f32,
+    level: f32,
+    sample_rate: f32,
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> u32 {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    if n == 0u64 { return 0u32 }
+    for i in 0..n { out_l[i] = 0.0; out_r[i] = 0.0 }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let midi = if note > 127u32 { 36u8 } else { note.to_u8() }
+    let e = sinter_instruments.Acid303.new(sr)
+    e.wave = if wave != 0u32 { .Square } else { .Saw }
+    e.cutoff = cutoff
+    e.reso = reso
+    e.env_mod = env_mod
+    e.decay_s = decay_s
+    e.level = level
+    e.trigger_step(sinter_instruments.AcidStep {
+        active: true,
+        note: midi,
+        accent: accent != 0u32,
+        slide: slide != 0u32,
+    })
+    let empty: Vec<sinter_protocol.EngineEvent> = []
+    e.process_block(mut out_l, mut out_r, empty.view_of(), sr)
+    n.to_u32()
+}
+
+/// Renders one stereo hit from Blood's `ClassicDrumMachine` (`mode`: 0 = TR-808, 1 = TR-909).
+@export("sinter_rebirth_drum_render")
+pub fn sinter_rebirth_drum_render(
+    mode: u32,
+    note: u32,
+    velocity: f32,
+    kick_decay: f32,
+    tone: f32,
+    level: f32,
+    sample_rate: f32,
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> u32 {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    if n == 0u64 { return 0u32 }
+    for i in 0..n { out_l[i] = 0.0; out_r[i] = 0.0 }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let kit = if mode != 0u32 { sinter_instruments.DrumKitMode.Tr909 } else { sinter_instruments.DrumKitMode.Tr808 }
+    let e = sinter_instruments.ClassicDrumMachine.new(kit, sr)
+    e.kick_decay = kick_decay
+    e.tone = tone
+    e.level = level
+    let eid = sinter_protocol.EngineId.new(0u32)
+    let midi = if note > 127u32 { 36u8 } else { note.to_u8() }
+    let evs: Vec<sinter_protocol.EngineEvent> = [
+        sinter_protocol.EngineEvent.note_on(eid, 0u32, midi, velocity),
+    ]
+    e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    n.to_u32()
+}
+
+/// Renders a stereo chord burst from Blood's `Dx7ChordSynth`
+/// (`mode`: 0 = Dx7Fm, 1 = CzPhaseDist, 2 = Wavetable, 3 = WobbleSub).
+@export("sinter_rebirth_dx7_render")
+pub fn sinter_rebirth_dx7_render(
+    mode: u32,
+    algo: u32,
+    root_note: u32,
+    fm_index: f32,
+    ratio: f32,
+    wobble_hz: f32,
+    cutoff: f32,
+    reso: f32,
+    level: f32,
+    sample_rate: f32,
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> u32 {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    if n == 0u64 { return 0u32 }
+    for i in 0..n { out_l[i] = 0.0; out_r[i] = 0.0 }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let e = sinter_instruments.Dx7ChordSynth.new(6u64, sr)
+    e.mode = if mode == 1u32 { .CzPhaseDist } else if mode == 2u32 { .Wavetable } else if mode == 3u32 { .WobbleSub } else { .Dx7Fm }
+    e.algo = if algo == 0u32 { .Algo1Stack } else if algo == 2u32 { .Algo16Bass } else if algo == 3u32 { .Algo32Additive } else { .Algo5DualPair }
+    e.fm_index = fm_index
+    e.ratio = ratio
+    e.wobble_hz = wobble_hz
+    e.cutoff = cutoff
+    e.reso = reso
+    e.level = level
+    let r = if root_note > 100u32 { 48u8 } else { root_note.to_u8() }
+    let eid = sinter_protocol.EngineId.new(0u32)
+    let evs: Vec<sinter_protocol.EngineEvent> = [
+        sinter_protocol.EngineEvent.note_on(eid, 0u32, r, 0.8),
+        sinter_protocol.EngineEvent.note_on(eid, 0u32, r + 3u8, 0.78),
+        sinter_protocol.EngineEvent.note_on(eid, 0u32, r + 7u8, 0.78),
+        sinter_protocol.EngineEvent.note_on(eid, 0u32, r + 10u8, 0.74),
+    ]
+    e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    n.to_u32()
+}
+
+/// Processes a stereo buffer in-place through Blood's master-insert `GlitchRack`.
+@export("sinter_rebirth_glitch_process")
+pub fn sinter_rebirth_glitch_process(
+    hold_mask: u32,
+    bpm: f32,
+    division_beats: f32,
+    tape_stop_ms: f32,
+    lofi_bits: f32,
+    dist_drive: f32,
+    mix: f32,
+    sample_rate: f32,
+    mut buf_l: [f32],
+    mut buf_r: [f32],
+) -> u32 {
+    let n = if buf_l.len() < buf_r.len() { buf_l.len() } else { buf_r.len() }
+    if n == 0u64 { return 0u32 }
+    let sr = if sample_rate > 1000.0 { sample_rate.to_f64() } else { 48000.0 }
+    let g = sinter_dsp.GlitchRack.new(sr)
+    g.hold_mask = hold_mask
+    g.division_beats = division_beats.to_f64()
+    g.set_tempo(bpm.to_f64())
+    g.tape_stop_ms = tape_stop_ms
+    g.set_lofi_bits(lofi_bits)
+    g.dist_drive = dist_drive
+    g.mix = mix
+    g.process_block(mut buf_l, mut buf_r)
+    n.to_u32()
+}
