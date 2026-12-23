@@ -15,6 +15,7 @@ jobs:
           mkdir -p "$HOME/.blood"
           curl -fsSL https://github.com/anomalyco/blood/releases/download/v0.0.20/blood-0.0.20-macos-arm64.tar.gz \
             | tar -xz -C "$HOME/.blood"
+          echo "$HOME/.blood" >> "$GITHUB_PATH"
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Check workspace & build .app
         run: |
