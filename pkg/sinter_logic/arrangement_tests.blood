@@ -1,0 +1,57 @@
+namespace sinter_logic
+
+test "swing offsets odd 16th steps and leaves even steps on grid" {
+    assert swing_offset_beats(0u64, 4u64, 0.33) == 0.0
+    assert swing_offset_beats(2u64, 4u64, 0.33) == 0.0
+    let odd = swing_offset_beats(1u64, 4u64, 0.32)
+    assert odd > 0.079 && odd < 0.081
+}
+
+test "SongChain advances repeats and loops patterns" {
+    let sc = SongChain.new(true)
+    sc.push(1u32, 2u32)
+    sc.push(2u32, 1u32)
+    assert sc.current_pattern() == .Some(1u32)
+    assert sc.advance_bar() == .Some(1u32)
+    assert sc.advance_bar() == .Some(2u32)
+    assert sc.advance_bar() == .Some(1u32)
+}
+
+test "compile_arrangement flattens project notes sorted by sample time" {
+    let proj = Project.new("Sinter DAW Test", 120.0)
+    let tid = proj.add_track("Lead")
+    let clip = Clip {
+        id: sinter_protocol.ClipId.new(0),
+        name: "Intro",
+        start_beats: 0.0,
+        length_beats: 4.0,
+        notes: [
+            Note { start_beats: 1.0, duration_beats: 0.5, pitch: 64u8, velocity: 0.8 },
+            Note { start_beats: 0.0, duration_beats: 0.5, pitch: 60u8, velocity: 0.9 },
+        ],
+    }
+    proj.tracks[tid.raw.to_u64()].clips.push(move clip)
+
+    let arr = compile_arrangement(proj, 48000.0)
+    assert arr.events.len() == 4u64
+    assert arr.events[0].sample == 0u64 && arr.events[0].pitch == 60u8
+    assert arr.events[2].sample == 24000u64 && arr.events[2].pitch == 64u8
+    assert arr.total_samples == 36000u64
+}
+
+test "note ops transpose, quantize, and scale velocity" {
+    let notes: Vec<Note> = [
+        Note { start_beats: 0.23, duration_beats: 0.25, pitch: 60u8, velocity: 0.8 },
+        Note { start_beats: 0.52, duration_beats: 0.25, pitch: 125u8, velocity: 0.5 },
+    ]
+    transpose_notes(mut notes.items.slice_mut(0, 2), 5)
+    assert notes[0].pitch == 65u8
+    assert notes[1].pitch == 127u8
+
+    quantize_notes(mut notes.items.slice_mut(0, 2), 0.25)
+    assert notes[0].start_beats > 0.24 && notes[0].start_beats < 0.26
+    assert notes[1].start_beats > 0.49 && notes[1].start_beats < 0.51
+
+    scale_velocity(mut notes.items.slice_mut(0, 2), 0.5)
+    assert notes[0].velocity > 0.39 && notes[0].velocity < 0.41
+}

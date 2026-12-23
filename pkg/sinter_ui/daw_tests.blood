@@ -1,0 +1,56 @@
+namespace sinter_ui
+
+@derive(Copy, Eq)
+enum DawMsg {
+    Play,
+    Stop,
+    Rec,
+    Loop,
+    Mute,
+    Solo,
+}
+
+@derive(Copy)
+struct DawViewState {
+    playing: bool = true,
+}
+
+fn draw_daw_view(s: DawViewState, mut v: ui.View<DawMsg>) {
+    let theme = HardwareTheme.studio_dark()
+    let root_st = v.style(ui.Style { bg: .Some(theme.chassis), pad: ui.Insets.all(12.0) })
+    let vu = VuBallistics.new()
+    let _ = vu.step(0.72, 0.05)
+
+    let notes: Vec<PianoRollNote> = [
+        PianoRollNote { start_beat: 0.0, duration_beats: 0.5, pitch: 60u8, selected: false },
+        PianoRollNote { start_beat: 1.0, duration_beats: 0.75, pitch: 64u8, selected: true },
+        PianoRollNote { start_beat: 2.0, duration_beats: 1.0, pitch: 67u8, selected: false },
+    ]
+    let clips: Vec<TimelineClip> = [
+        TimelineClip { track_idx: 0u8, start_beat: 0.0, length_beats: 4.0, selected: true },
+        TimelineClip { track_idx: 1u8, start_beat: 4.0, length_beats: 8.0, selected: false },
+    ]
+
+    v.col("daw", ui.Box { w: .Fill, h: .Fill, gap: 10.0, style: root_st }) { mut v =>
+        transport_bar(mut v, "tx", "132 BPM", s.playing, .Play, .Stop, .Rec, .Loop, theme)
+        v.row("body", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            mixer_strip(mut v, "ch1", "TB-303", 0.5, 0.8, vu, .Mute, .Solo, theme)
+            v.col("editors", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+                v.canvas("timeline", ui.Size { w: 460.0, h: 90.0 }) { mut c, _ =>
+                    draw_timeline_canvas(mut c, 460.0, 90.0, clips.view_of(), 4u8, 16.0, 2.5, theme)
+                }
+                v.canvas("piano", ui.Size { w: 460.0, h: 110.0 }) { mut c, _ =>
+                    draw_piano_roll_canvas(mut c, 460.0, 110.0, notes.view_of(), 4.0, 56u8, 16u8, 1.5, theme)
+                }
+            }
+        }
+    }
+}
+
+test "full DAW view (transport, mixer strip, timeline, piano roll) passes ui.lint_layout" {
+    let sc = ui.Scene.open<DawMsg>(512u64, 720.0, 380.0)
+    let sh = ui.FakeShell {}
+    let _ = sc.step_outline_with(DawViewState {}, mut sh, ui.OutlineText {}, draw_daw_view)
+    let findings = ui.lint_layout(sc, ui.LayoutLintConfig {})
+    assert findings.len() == 0
+}

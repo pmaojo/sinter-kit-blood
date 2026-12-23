@@ -1,0 +1,108 @@
+namespace sinter_engine
+
+/// Complete ReBirth / DAW master FX rack:
+/// ADAA Distortion -> PCF (Pattern Controlled Filter) -> Stereo Chorus ->
+/// Compressor -> Tempo-Synced Ping-Pong Delay -> FDN Reverb -> Limiter.
+pub struct MasterRack {
+    pub sat_l: sinter_dsp.TanhAdaa,
+    pub sat_r: sinter_dsp.TanhAdaa,
+    pub pcf: sinter_dsp.PatternFilter,
+    pub chorus: sinter_dsp.StereoChorus,
+    pub comp: sinter_dsp.Compressor,
+    pub delay: sinter_dsp.StereoDelay,
+    pub reverb: sinter_dsp.FdnReverb,
+    pub limiter: sinter_dsp.Limiter,
+    pub sat_on: bool = false,
+    pub pcf_on: bool = false,
+    pub chorus_on: bool = false,
+    pub comp_on: bool = true,
+    pub delay_on: bool = true,
+    pub reverb_on: bool = true,
+    pub limiter_on: bool = true,
+    pub sr: f64 = 48000.0,
+}
+
+pub fn MasterRack.new(sample_rate: f64) -> MasterRack {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let sr32 = sr.to_f32()
+    let delay = sinter_dsp.StereoDelay.new(48000u64)
+    delay.delay_samples_l = sinter_dsp.sync_delay_samples(120.0, 0.75, sr)
+    delay.delay_samples_r = sinter_dsp.sync_delay_samples(120.0, 0.5, sr)
+    delay.ping_pong = true
+    delay.feedback = 0.38
+    delay.mix = 0.22
+
+    MasterRack {
+        sat_l: sinter_dsp.TanhAdaa.new(2.5, 0.8),
+        sat_r: sinter_dsp.TanhAdaa.new(2.5, 0.8),
+        pcf: sinter_dsp.PatternFilter.new(sr),
+        chorus: sinter_dsp.StereoChorus.new(sr32),
+        comp: sinter_dsp.Compressor.new(sr32),
+        delay: move delay,
+        reverb: sinter_dsp.FdnReverb.new(),
+        limiter: sinter_dsp.Limiter { ceiling: 0.98, drive: 1.0 },
+        sr: sr,
+    }
+}
+
+/// Syncs the stereo ping-pong delay times to `bpm` (dotted-8th L, 8th R).
+pub fn MasterRack.sync_tempo(mut rack: MasterRack, bpm: f64) {
+    rack.delay.delay_samples_l = sinter_dsp.sync_delay_samples(bpm, 0.75, rack.sr)
+    rack.delay.delay_samples_r = sinter_dsp.sync_delay_samples(bpm, 0.5, rack.sr)
+}
+
+/// Resets all stateful delay lines, filters, and dynamics envelopes.
+pub fn MasterRack.reset(mut rack: MasterRack) {
+    rack.sat_l.reset()
+    rack.sat_r.reset()
+    rack.chorus.reset()
+    rack.comp.reset()
+    rack.delay.reset()
+    rack.reverb.reset()
+}
+
+/// Processes a stereo master bus buffer in-place with zero heap allocations.
+pub fn MasterRack.process_block(mut rack: MasterRack, mut buf_l: [f32], mut buf_r: [f32]) {
+    let n = if buf_l.len() < buf_r.len() { buf_l.len() } else { buf_r.len() }
+    for i in 0..n {
+        let l = buf_l[i]
+        let r = buf_r[i]
+
+        if rack.sat_on {
+            l = rack.sat_l.process_sample(l)
+            r = rack.sat_r.process_sample(r)
+        }
+        if rack.pcf_on {
+            let (pl, pr) = rack.pcf.process_frame(l, r)
+            l = pl
+            r = pr
+        }
+        if rack.chorus_on {
+            let (cl, cr) = rack.chorus.process_frame(l, r)
+            l = cl
+            r = cr
+        }
+        if rack.comp_on {
+            let (kl, kr) = rack.comp.process_frame(l, r)
+            l = kl
+            r = kr
+        }
+        if rack.delay_on {
+            let (dl, dr) = rack.delay.process_frame(l, r)
+            l = dl
+            r = dr
+        }
+        if rack.reverb_on {
+            let (rl, rr) = rack.reverb.process_frame(l, r)
+            l = rl
+            r = rr
+        }
+        if rack.limiter_on {
+            let (ll, lr) = rack.limiter.process_frame(l, r)
+            l = ll
+            r = lr
+        }
+        buf_l[i] = l
+        buf_r[i] = r
+    }
+}

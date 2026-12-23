@@ -1,11 +1,12 @@
 /// `sinter_engine`: zero-allocation multi-channel mixer host with equal-power pan,
-/// solo/mute routing, per-channel metering, and master bus soft-clipping.
+/// solo/mute routing, per-channel metering, and complete stereo MasterRack FX chain.
 Package {
     name: "sinter_engine"
     caps: [.Fs]
     deps: [
         Dep { name: "sinter_protocol" },
         Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_dsp", caps: [.Fs] },
         Dep { name: "audio", source: .Blood, caps: [.Fs] },
     ]
     batches: [

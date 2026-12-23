@@ -1,0 +1,25 @@
+namespace sinter_instruments
+
+test "Acid303 passes contract harness and supports slide/accent" {
+    let acid = Acid303.new(48000.0)
+    sinter_synth.assert_engine_contract(mut acid, 48000.0)
+
+    acid.trigger_step(AcidStep { active: true, note: 36u8, accent: true, slide: false })
+    assert acid.active && acid.accent && !acid.sliding
+    acid.trigger_step(AcidStep { active: true, note: 48u8, accent: false, slide: true })
+    assert acid.sliding && acid.note == 48u8
+}
+
+test "ClassicDrumMachine TR-808 and TR-909 pass contract harness and choke hats" {
+    let d808 = ClassicDrumMachine.new(.Tr808, 48000.0)
+    sinter_synth.assert_engine_contract(mut d808, 48000.0)
+
+    let d909 = ClassicDrumMachine.new(.Tr909, 48000.0)
+    sinter_synth.assert_engine_contract(mut d909, 48000.0)
+
+    let eid = sinter_protocol.EngineId.new(0)
+    d808.handle_event(sinter_protocol.EngineEvent.note_on(eid, 0u32, 46u8, 0.9))
+    d808.handle_event(sinter_protocol.EngineEvent.note_on(eid, 0u32, 42u8, 0.9))
+    assert d808.vm.voices[0].state == .Releasing
+    assert d808.vm.voices[1].state == .Active
+}

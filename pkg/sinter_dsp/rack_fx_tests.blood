@@ -1,0 +1,52 @@
+namespace sinter_dsp
+
+test "compressor reduces loud peaks above threshold" {
+    let comp = Compressor.new(48000.0)
+    comp.threshold_db = -12.0
+    comp.ratio = 8.0
+    comp.attack_ms = 1.0
+    let last_l: f32 = 0.0
+    for _ in 0..600u64 {
+        let (l, _) = comp.process_frame(0.95, 0.95)
+        last_l = l
+    }
+    assert last_l < 0.85 && last_l > 0.1
+}
+
+test "limiter keeps output within ceiling" {
+    let lim = Limiter { ceiling: 0.95, drive: 6.0 }
+    let (l, r) = lim.process_frame(3.0, -3.0)
+    assert l <= 0.96 && l > 0.8
+    assert r >= -0.96 && r < -0.8
+}
+
+test "pattern filter PCF steps and shapes signal" {
+    let pcf = PatternFilter.new(48000.0)
+    pcf.trigger_step(0u64)
+    let (l0, _) = pcf.process_frame(0.8, 0.8)
+    assert !(l0 != l0)
+    pcf.trigger_step(3u64)
+    assert pcf.current_step == 3u64
+}
+
+test "stereo chorus and FDN reverb produce finite tail" {
+    let ch = StereoChorus.new(48000.0)
+    let (cl, cr) = ch.process_frame(0.7, 0.7)
+    assert !(cl != cl) && !(cr != cr)
+
+    let rev = FdnReverb.new()
+    let _ = rev.process_frame(1.0, 1.0)
+    let energy: f32 = 0.0
+    for _ in 0..2600u64 {
+        let (rl, rr) = rev.process_frame(0.0, 0.0)
+        let a = if rl < 0.0 { -rl } else { rl }
+        let b = if rr < 0.0 { -rr } else { rr }
+        energy = energy + a + b
+    }
+    assert energy > 0.01
+}
+
+test "sync_delay_samples computes dotted eighth at 120 BPM" {
+    let s = sync_delay_samples(120.0, 0.75, 48000.0)
+    assert s > 17999.0 && s < 18001.0
+}

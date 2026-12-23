@@ -1,0 +1,143 @@
+namespace sinter_instruments
+
+/// Waveform selector for the TB-303 oscillator.
+@derive(Copy, Eq, std.Json)
+pub enum AcidWave {
+    Saw,
+    Square,
+}
+
+/// Authentic TB-303 style step metadata (pitch, accent, slide, gate).
+@derive(Copy, std.Json)
+pub struct AcidStep {
+    pub active: bool = false,
+    pub note: u8 = 36,
+    pub accent: bool = false,
+    pub slide: bool = false,
+}
+
+/// Full ReBirth-grade TB-303 bassline synthesizer: Saw/Square switch, Accent,
+/// exponential Slide, Env Mod, Decay, Cutoff, Resonance, and integrated overdrive.
+pub struct Acid303 {
+    pub active: bool = false,
+    pub note: u8 = 36,
+    pub accent: bool = false,
+    pub sliding: bool = false,
+    pub phase: f32 = 0.0,
+    pub freq_smooth: sinter_synth.ParamSmoother,
+    pub amp_env: sinter_synth.Envelope = sinter_synth.Envelope {},
+    pub filt_env: sinter_synth.Envelope = sinter_synth.Envelope {},
+    pub filt: audio.LadderFilter,
+    pub wave: AcidWave = .Saw,
+    pub cutoff: f32 = 380.0,
+    pub reso: f32 = 0.78,
+    pub env_mod: f32 = 4200.0,
+    pub decay_s: f32 = 0.22,
+    pub accent_amt: f32 = 0.75,
+    pub drive: f32 = 1.6,
+    pub level: f32 = 0.48,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn Acid303.new(sr: f32) -> Acid303 {
+    let sample_rate = if sr > 1.0 { sr } else { 48000.0 }
+    Acid303 {
+        freq_smooth: sinter_synth.ParamSmoother.new(65.41, 28.0, sample_rate),
+        filt: audio.LadderFilter.new_at_sr(380.0, 0.78, 1.8, sample_rate),
+        sr: sample_rate,
+    }
+}
+
+/// Triggers a step with authentic 303 accent & slide behavior.
+pub fn Acid303.trigger_step(mut e: Acid303, step: AcidStep) {
+    if !step.active { return }
+    let hz = sinter_synth.midi_note_to_hz(step.note)
+    if step.slide && e.active {
+        e.freq_smooth.set_target(hz)
+        e.sliding = true
+    } else {
+        e.freq_smooth.snap(hz)
+        e.sliding = false
+        e.amp_env.trigger()
+        e.filt_env.trigger()
+    }
+    e.note = step.note
+    e.accent = step.accent
+    e.active = true
+}
+
+impl sinter_synth.SynthEngine for Acid303 {
+    fn prepare(mut e: Acid303, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.reset()
+    }
+    fn handle_event(mut e: Acid303, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let is_accent = velocity >= 0.9
+                e.trigger_step(AcidStep { active: true, note: note, accent: is_accent, slide: false })
+            }
+            .NoteOff { note } => {
+                if e.active && e.note == note && !e.sliding {
+                    e.amp_env.release()
+                    e.filt_env.release()
+                }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: Acid303, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+
+        let dec = if e.accent { e.decay_s * 0.55 } else { e.decay_s }
+        let ap = sinter_synth.EnvelopeParams { attack_s: 0.002, hold_s: 0.0, decay_s: dec, sustain: 0.48, release_s: 0.05 }
+        let fp = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: dec * 0.85, sustain: 0.0, release_s: 0.06 }
+        let acc_boost = if e.accent { 1.0 + e.accent_amt * 0.9 } else { 1.0 }
+
+        for s in 0..n {
+            if !e.active { continue }
+            let amp = e.amp_env.next_sample(ap, sr)
+            let fenv = e.filt_env.next_sample(fp, sr)
+            if !e.amp_env.is_active() { e.active = false; continue }
+
+            let hz = e.freq_smooth.next()
+            let p = e.phase
+            let raw: f32 = match e.wave {
+                .Saw => 2.0 * p - 1.0,
+                .Square => if p < 0.5 { 0.85 } else { -0.85 },
+            }
+            e.phase = audio.wrap01(p + hz / sr)
+
+            let cut = audio.clamp_f32(e.cutoff + fenv * e.env_mod * acc_boost, 50.0, 16000.0)
+            let res = audio.clamp_f32(e.reso * (if e.accent { 1.08 } else { 1.0 }), 0.0, 0.97)
+            e.filt.set_params_at_sr(cut, res, 1.8, sr)
+            let sig = audio.tanh7(e.filt.step(raw * 0.6) * e.drive * acc_boost) * amp * e.level
+            out_l[s] = out_l[s] + sig
+            out_r[s] = out_r[s] + sig
+        }
+        e.filt.flush_denorm()
+    }
+    fn reset(mut e: Acid303) {
+        e.active = false
+        e.accent = false
+        e.sliding = false
+        e.amp_env.reset()
+        e.filt_env.reset()
+        e.filt = audio.LadderFilter.new_at_sr(e.cutoff, e.reso, 1.8, e.sr)
+    }
+    fn active_voices(e: Acid303) -> u32 { if e.active { 1u32 } else { 0u32 } }
+    fn set_param(mut e: Acid303, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.cutoff = audio.clamp_f32(value, 40.0, 12000.0) }
+        else if id.raw == 2u32 { e.reso = audio.clamp_f32(value, 0.0, 0.96) }
+        else if id.raw == 3u32 { e.env_mod = audio.clamp_f32(value, 0.0, 10000.0) }
+        else if id.raw == 4u32 { e.decay_s = audio.clamp_f32(value, 0.03, 1.8) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+        else if id.raw == 6u32 { e.drive = audio.clamp_f32(value, 0.5, 10.0) }
+        else if id.raw == 7u32 { e.wave = if value >= 0.5 { .Square } else { .Saw } }
+    }
+    fn name(_e: Acid303) -> str { "Acid303" }
+}

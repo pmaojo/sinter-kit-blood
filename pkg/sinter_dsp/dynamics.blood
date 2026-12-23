@@ -1,0 +1,70 @@
+namespace sinter_dsp
+
+/// Stereo RMS/peak compressor with soft-knee feel, attack/release ballistics, and makeup gain.
+@derive(Copy)
+pub struct Compressor {
+    pub env: f32 = 0.0,
+    pub threshold_db: f32 = -16.0,
+    pub ratio: f32 = 4.0,
+    pub attack_ms: f32 = 8.0,
+    pub release_ms: f32 = 120.0,
+    pub makeup_db: f32 = 0.0,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn Compressor.new(sr: f32) -> Compressor {
+    Compressor { sr: if sr > 1000.0 { sr } else { 48000.0 } }
+}
+
+pub fn Compressor.reset(mut c: Compressor) {
+    c.env = 0.0
+}
+
+@inline
+fn db_to_lin_fast(db: f32) -> f32 {
+    audio.fast_exp(db * 0.11512925)
+}
+
+@inline
+fn lin_to_db_approx(lin: f32) -> f32 {
+    let x = if lin < 0.00001 { 0.00001 } else { lin }
+    8.6858896 * std.f32.ln(x)
+}
+
+/// Processes one stereo frame and returns compressed (left, right).
+pub fn Compressor.process_frame(mut c: Compressor, in_l: f32, in_r: f32) -> (f32, f32) {
+    let al = if in_l < 0.0 { -in_l } else { in_l }
+    let ar = if in_r < 0.0 { -in_r } else { in_r }
+    let peak = if al > ar { al } else { ar }
+
+    let tau_ms = if peak > c.env { c.attack_ms } else { c.release_ms }
+    let coeff = audio.tau_ms_coeff(if tau_ms < 0.5 { 0.5 } else { tau_ms }, c.sr)
+    c.env = c.env + coeff * (peak - c.env)
+
+    let env_db = lin_to_db_approx(c.env)
+    let over = env_db - c.threshold_db
+    let ratio = if c.ratio < 1.0 { 1.0 } else { c.ratio }
+    let gr_db = if over > 0.0 { -over * (1.0 - 1.0 / ratio) } else { 0.0 }
+    let gain = db_to_lin_fast(gr_db + c.makeup_db)
+    (in_l * gain, in_r * gain)
+}
+
+/// Stereo soft-clipping brickwall limiter (prevents digital overs on master bus).
+@derive(Copy)
+pub struct Limiter {
+    pub ceiling: f32 = 0.98,
+    pub drive: f32 = 1.0,
+}
+
+pub fn Limiter.process_frame(lim: Limiter, in_l: f32, in_r: f32) -> (f32, f32) {
+    let ceil = audio.clamp_f32(lim.ceiling, 0.05, 1.0)
+    let d = if lim.drive < 0.1 { 0.1 } else { lim.drive }
+    (audio.tanh7(in_l * d) * ceil, audio.tanh7(in_r * d) * ceil)
+}
+
+/// Converts a tempo (BPM) and beat division (e.g. 0.75 = dotted 8th, 0.5 = 8th) to delay samples.
+pub fn sync_delay_samples(bpm: f64, beat_division: f64, sample_rate: f64) -> f32 {
+    let b = if bpm < 20.0 { 20.0 } else if bpm > 300.0 { 300.0 } else { bpm }
+    let div = if beat_division < 0.0625 { 0.0625 } else { beat_division }
+    ((60.0 / b) * div * sample_rate).to_f32()
+}

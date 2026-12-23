@@ -1,0 +1,160 @@
+namespace sinter_instruments
+
+/// Hardware drum model flavor (TR-808 analog warmth vs TR-909 punchy click).
+@derive(Copy, Eq, std.Json)
+pub enum DrumKitMode {
+    Tr808,
+    Tr909,
+}
+
+/// Complete TR-808 / TR-909 drum machine (GM MIDI note map):
+/// 36 Kick, 37 Rimshot, 38 Snare, 39 Clap, 41 Low Tom, 42 Closed Hat,
+/// 45 Mid Tom, 46 Open Hat (choke group 1), 48 Hi Tom, 49 Crash, 56 Cowbell.
+pub struct ClassicDrumMachine {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub penvs: Vec<sinter_synth.Envelope>,
+    pub mode: DrumKitMode = .Tr808,
+    pub kick_decay: f32 = 0.42,
+    pub tone: f32 = 0.5,
+    pub level: f32 = 0.65,
+    pub rng_state: u64 = 0x8089_0933_8123_4567u64,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn ClassicDrumMachine.new(mode: DrumKitMode, sr: f32) -> ClassicDrumMachine {
+    let cap: u64 = 12u64
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    let penvs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()); penvs.push(sinter_synth.Envelope.new()) }
+    ClassicDrumMachine {
+        vm: sinter_synth.VoiceManager.new(cap),
+        envs: move envs,
+        penvs: move penvs,
+        mode: mode,
+        sr: if sr > 1.0 { sr } else { 48000.0 },
+    }
+}
+
+fn drum_decay(note: u8, kick_dec: f32) -> f32 {
+    if note == 36u8 { kick_dec }
+    else if note == 37u8 { 0.035 }
+    else if note == 38u8 { 0.20 }
+    else if note == 39u8 { 0.16 }
+    else if note == 42u8 { 0.045 }
+    else if note == 46u8 { 0.34 }
+    else if note == 49u8 { 0.85 }
+    else if note == 56u8 { 0.22 }
+    else { 0.26 }
+}
+
+impl sinter_synth.SynthEngine for ClassicDrumMachine {
+    fn prepare(mut e: ClassicDrumMachine, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.reset()
+    }
+    fn handle_event(mut e: ClassicDrumMachine, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let choke: u8 = if note == 42u8 || note == 46u8 { 1u8 } else { 0u8 }
+                let s = e.vm.allocate(note, velocity, choke)
+                if s < e.envs.len() { e.envs[s].trigger(); e.penvs[s].trigger() }
+                if choke == 1u8 {
+                    for i in 0..e.vm.voices.len() {
+                        if i != s && e.vm.voices[i].choke_group == 1u8 && i < e.envs.len() {
+                            e.envs[i].release()
+                        }
+                    }
+                }
+            }
+            .NoteOff { .. } => {}
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: ClassicDrumMachine, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let pp = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: 0.032, sustain: 0.0, release_s: 0.01 }
+        let is_909 = e.mode == .Tr909
+
+        for s in 0..n {
+            let mix_l: f32 = 0.0
+            let mix_r: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if !e.vm.voices[v].is_sounding() || v >= e.envs.len() { continue }
+                let note = e.vm.voices[v].note
+                let ep = sinter_synth.EnvelopeParams {
+                    attack_s: 0.001, hold_s: 0.0,
+                    decay_s: drum_decay(note, e.kick_decay),
+                    sustain: 0.0, release_s: 0.025,
+                }
+                let amp = e.envs[v].next_sample(ep, sr)
+                let penv = e.penvs[v].next_sample(pp, sr)
+                if !e.envs[v].is_active() || (e.envs[v].stage == .Sustain && amp <= 0.0001) {
+                    e.envs[v].reset()
+                    e.vm.free_slot(v)
+                    continue
+                }
+                let p = e.vm.voices[v].phase.to_f32()
+                let noise = audio.rng_bipolar(mut e.rng_state)
+                let sig: f32 = if note == 36u8 || note == 60u8 {
+                    let base = if is_909 { 52.0 } else { 44.0 }
+                    let sweep = if is_909 { 185.0 } else { 120.0 }
+                    let hz = base + sweep * penv
+                    e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                    let click = if is_909 { noise * penv * 0.25 } else { 0.0 }
+                    audio.tanh7((audio.fast_sin01(p) + click) * 1.7)
+                } else if note == 37u8 {
+                    // Rimshot: short woody dual resonance
+                    e.vm.voices[v].phase = audio.wrap01(p + 1680.0 / sr).to_f64()
+                    audio.fast_sin01(p) * 0.7 + audio.fast_sin01(p * 0.28) * 0.3
+                } else if note == 38u8 {
+                    // Snare: tuned shell + snappy noise
+                    let body_hz = if is_909 { 210.0 } else { 182.0 }
+                    e.vm.voices[v].phase = audio.wrap01(p + body_hz / sr).to_f64()
+                    audio.fast_sin01(p) * (1.0 - e.tone * 0.5) + noise * (0.4 + e.tone * 0.5)
+                } else if note == 39u8 {
+                    // Handclap: multi-burst filtered noise
+                    e.vm.voices[v].phase = audio.wrap01(p + 110.0 / sr).to_f64()
+                    let burst = if p < 0.7 && penv > 0.25 { 1.0 } else { 0.6 }
+                    noise * burst * 0.85
+                } else if note == 56u8 {
+                    // 808 Cowbell: classic dual detuned squares (540 Hz + 800 Hz)
+                    e.vm.voices[v].phase = audio.wrap01(p + 540.0 / sr).to_f64()
+                    let sq1: f32 = if p < 0.5 { 0.5 } else { -0.5 }
+                    let sq2: f32 = if audio.wrap01(p * 1.4815) < 0.5 { 0.5 } else { -0.5 }
+                    (sq1 + sq2) * 0.65
+                } else if note == 41u8 || note == 45u8 || note == 48u8 {
+                    // Low / Mid / Hi Toms
+                    let t_hz: f32 = if note == 41u8 { 88.0 } else if note == 45u8 { 132.0 } else { 196.0 }
+                    e.vm.voices[v].phase = audio.wrap01(p + (t_hz + 60.0 * penv) / sr).to_f64()
+                    audio.fast_sin01(p) * 0.9
+                } else {
+                    // Metallic hats & crash (inharmonic FM/square + noise)
+                    e.vm.voices[v].phase = audio.wrap01(p + 830.0 / sr).to_f64()
+                    noise * 0.65 + audio.fast_sin01(p * 2.41) * 0.2 + audio.fast_sin01(p * 3.89) * 0.15
+                }
+                let pan = if note == 42u8 || note == 46u8 { 0.18 } else if note == 49u8 { -0.22 } else { 0.0 }
+                let val = sig * amp * e.vm.voices[v].velocity * 0.55
+                mix_l = mix_l + val * (1.0 - pan)
+                mix_r = mix_r + val * (1.0 + pan)
+            }
+            out_l[s] = out_l[s] + mix_l * e.level
+            out_r[s] = out_r[s] + mix_r * e.level
+        }
+    }
+    fn reset(mut e: ClassicDrumMachine) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() { e.envs[i].reset(); e.penvs[i].reset() }
+    }
+    fn active_voices(e: ClassicDrumMachine) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: ClassicDrumMachine, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.kick_decay = audio.clamp_f32(value, 0.08, 1.4) }
+        else if id.raw == 2u32 { e.tone = audio.clamp_f32(value, 0.0, 1.0) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(e: ClassicDrumMachine) -> str { if e.mode == .Tr909 { "Classic909" } else { "Classic808" } }
+}

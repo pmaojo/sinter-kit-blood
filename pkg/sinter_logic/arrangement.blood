@@ -1,0 +1,160 @@
+namespace sinter_logic
+
+/// Computes beat offset for odd subdivisions when applying shuffle/swing (`0.0` = straight, `0.33` = triplet feel).
+pub fn swing_offset_beats(step_idx: u64, steps_per_beat: u64, swing: f64) -> f64 {
+    if steps_per_beat < 2u64 || (step_idx % 2u64) == 0u64 {
+        return 0.0
+    }
+    let s = if swing < 0.0 { 0.0 } else if swing > 0.5 { 0.5 } else { swing }
+    (1.0 / steps_per_beat.to_f64()) * s
+}
+
+/// Entry in a ReBirth-style Song Mode chain (`pattern_id` repeated `repeats` times).
+@derive(Copy, Eq, std.Json)
+pub struct SongEntry {
+    pub pattern_id: u32,
+    pub repeats: u32 = 1,
+}
+
+/// Song Mode pattern sequencer chain.
+@derive(std.Json)
+pub struct SongChain {
+    pub entries: Vec<SongEntry> = [],
+    pub entry_idx: u64 = 0,
+    pub repeat_count: u32 = 0,
+    pub looping: bool = true,
+}
+
+pub fn SongChain.new(looping: bool) -> SongChain {
+    SongChain { entries: [], entry_idx: 0u64, repeat_count: 0u32, looping: looping }
+}
+
+pub fn SongChain.push(mut sc: SongChain, pattern_id: u32, repeats: u32) {
+    let reps = if repeats == 0u32 { 1u32 } else { repeats }
+    sc.entries.push(SongEntry { pattern_id: pattern_id, repeats: reps })
+}
+
+pub fn SongChain.current_pattern(sc: SongChain) -> Option<u32> {
+    if sc.entry_idx >= sc.entries.len() {
+        return .None
+    }
+    .Some(sc.entries[sc.entry_idx].pattern_id)
+}
+
+/// Advances the song chain by one pattern bar; returns the next active `pattern_id` (if any).
+pub fn SongChain.advance_bar(mut sc: SongChain) -> Option<u32> {
+    let len = sc.entries.len()
+    if len == 0u64 { return .None }
+    if sc.entry_idx >= len {
+        if sc.looping {
+            sc.entry_idx = 0u64
+            sc.repeat_count = 0u32
+        } else {
+            return .None
+        }
+    }
+    sc.repeat_count = sc.repeat_count + 1u32
+    if sc.repeat_count >= sc.entries[sc.entry_idx].repeats {
+        sc.repeat_count = 0u32
+        sc.entry_idx = sc.entry_idx + 1u64
+        if sc.entry_idx >= len {
+            if sc.looping {
+                sc.entry_idx = 0u64
+            } else {
+                return .None
+            }
+        }
+    }
+    sc.current_pattern()
+}
+
+/// Sample-positioned compiled note event ready for audio engine playback or bounce.
+@derive(Copy, Eq)
+pub struct CompiledNoteEvent {
+    pub track_id: sinter_protocol.TrackId,
+    pub sample: u64,
+    pub pitch: u8,
+    pub velocity: f32,
+    pub is_note_on: bool,
+}
+
+/// Compiled flat timeline of sample-accurate events produced from a `Project`.
+pub struct CompiledArrangement {
+    pub events: Vec<CompiledNoteEvent>,
+    pub total_samples: u64,
+}
+
+/// Compiles all tracks, clips, and notes in `proj` into sample-accurate NoteOn/NoteOff events.
+pub fn compile_arrangement(proj: Project, sample_rate: f64) -> CompiledArrangement {
+    let evs = Vec.new<CompiledNoteEvent>()
+    let max_sample: u64 = 0u64
+
+    for ti in 0..proj.tracks.len() {
+        let track = proj.tracks[ti]
+        if track.muted { continue }
+        for ci in 0..track.clips.len() {
+            let clip = track.clips[ci]
+            for ni in 0..clip.notes.len() {
+                let note = clip.notes[ni]
+                let on_beat = clip.start_beats + note.start_beats
+                let off_beat = on_beat + (if note.duration_beats > 0.01 { note.duration_beats } else { 0.05 })
+                let on_s = MusicalPosition { beats: on_beat }.to_samples(proj.tempo, sample_rate)
+                let off_s = MusicalPosition { beats: off_beat }.to_samples(proj.tempo, sample_rate)
+                evs.push(CompiledNoteEvent {
+                    track_id: track.id,
+                    sample: on_s,
+                    pitch: note.pitch,
+                    velocity: note.velocity,
+                    is_note_on: true,
+                })
+                evs.push(CompiledNoteEvent {
+                    track_id: track.id,
+                    sample: off_s,
+                    pitch: note.pitch,
+                    velocity: 0.0,
+                    is_note_on: false,
+                })
+                if off_s > max_sample { max_sample = off_s }
+            }
+        }
+    }
+
+    // Simple insertion sort by sample time (stable, deterministic).
+    let n = evs.len()
+    for i in 1..n {
+        let key = evs[i]
+        let j = i
+        while j > 0u64 && evs[j - 1u64].sample > key.sample {
+            evs[j] = evs[j - 1u64]
+            j = j - 1u64
+        }
+        evs[j] = key
+    }
+
+    CompiledArrangement { events: move evs, total_samples: max_sample }
+}
+
+/// Transposes all notes in-place by `semitones`, clamped to MIDI 0..=127.
+pub fn transpose_notes(mut notes: [Note], semitones: i32) {
+    for i in 0..notes.len() {
+        let p = notes[i].pitch.to_i64() + semitones.to_i64()
+        notes[i].pitch = if p < 0 { 0u8 } else if p > 127 { 127u8 } else { p.to_u8() }
+    }
+}
+
+/// Quantizes note start beats in-place to the nearest `grid_beats` subdivision (e.g. 0.25 = 16th).
+pub fn quantize_notes(mut notes: [Note], grid_beats: f64) {
+    if grid_beats <= 0.0001 { return }
+    for i in 0..notes.len() {
+        let q = (notes[i].start_beats / grid_beats + 0.5).to_u64().to_f64() * grid_beats
+        notes[i].start_beats = q
+    }
+}
+
+/// Scales note velocities in-place, clamped to [0.0, 1.0].
+pub fn scale_velocity(mut notes: [Note], factor: f32) {
+    for i in 0..notes.len() {
+        let v = notes[i].velocity * factor
+        notes[i].velocity = if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+    }
+}
