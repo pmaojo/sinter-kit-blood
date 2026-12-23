@@ -283,23 +283,58 @@
       knobDrawers.forEach((fn) => fn());
     }
 
-    // ---------- Canvas Primitives ----------
+    // ---------- Blood WASM Vector Draw-Command Interpreter ----------
+    const UI_MAX_CMDS = 64;
+    let wCmds = 0, wCols = 0, wBands = 0, wScope = 0;
+    function hexToRgba(c) {
+      if (typeof c === 'number') return c >>> 0;
+      const s = String(c || '#2ae0c6').trim();
+      if (s.startsWith('#') && s.length === 7) return ((parseInt(s.slice(1), 16) << 8) | 0xff) >>> 0;
+      if (s.startsWith('#') && s.length === 4) {
+        const r = s[1] + s[1], g = s[2] + s[2], b = s[3] + s[3];
+        return ((parseInt(r + g + b, 16) << 8) | 0xff) >>> 0;
+      }
+      return 0x2ae0c6ff;
+    }
+    function rgbaCss(u) {
+      return `rgba(${(u >>> 24) & 255},${(u >>> 16) & 255},${(u >>> 8) & 255},${(u & 255) / 255})`;
+    }
+    function execBloodDraw(cv, count, logicalW, logicalH) {
+      const c = cv.getContext('2d');
+      const dpr = logicalW ? (window.devicePixelRatio || 1) : 1;
+      const w = logicalW || cv.width, h = logicalH || cv.height;
+      if (logicalW && (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr))) {
+        cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      }
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.clearRect(0, 0, w, h);
+      if (!bloodReady || count <= 0) return;
+      const cmds = new Float32Array(bloodEx.memory.buffer, wCmds, count * 7);
+      const cols = new Uint32Array(bloodEx.memory.buffer, wCols, count);
+      c.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const b = i * 7, op = cmds[b] | 0;
+        const p0 = cmds[b + 1], p1 = cmds[b + 2], p2 = cmds[b + 3];
+        const p3 = cmds[b + 4], p4 = cmds[b + 5], p5 = cmds[b + 6];
+        const col = rgbaCss(cols[i]);
+        if (op === 1) { c.fillStyle = col; c.fillRect(p0, p1, p2, p3); }
+        else if (op === 2) { c.strokeStyle = col; c.lineWidth = p5 || 1; c.strokeRect(p0, p1, p2, p3); }
+        else if (op === 3) { c.fillStyle = col; c.beginPath(); c.arc(p0, p1, p2, 0, Math.PI * 2); c.fill(); }
+        else if (op === 4) { c.strokeStyle = col; c.lineWidth = p3 || 1; c.beginPath(); c.arc(p0, p1, p2, 0, Math.PI * 2); c.stroke(); }
+        else if (op === 5) { c.strokeStyle = col; c.lineWidth = p5 || 1.5; c.beginPath(); c.arc(p0, p1, p2, p3, p4); c.stroke(); }
+        else if (op === 6) { c.strokeStyle = col; c.lineWidth = p4 || 1.5; c.beginPath(); c.moveTo(p0, p1); c.lineTo(p2, p3); c.stroke(); }
+      }
+    }
     function drawKnob(cv, norm, accent, isLight) {
-      const c = cv.getContext('2d'), dpr = window.devicePixelRatio || 1, sz = Number(cv.dataset.size || 42);
-      if (cv.width !== sz * dpr) { cv.width = sz * dpr; cv.height = sz * dpr; }
-      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, sz, sz);
-      const v = Math.max(0, Math.min(1, norm)), cx = sz / 2, cy = sz / 2, tr = sz * 0.42, cr = sz * 0.31;
-      c.lineCap = 'round'; c.lineWidth = 2.8;
-      c.strokeStyle = isLight ? 'rgba(0,0,0,0.28)' : '#101216';
-      c.beginPath(); c.arc(cx, cy, tr, KNOB_START, KNOB_START + KNOB_SWEEP); c.stroke();
-      c.strokeStyle = accent; c.beginPath(); c.arc(cx, cy, tr, KNOB_START, KNOB_START + v * KNOB_SWEEP); c.stroke();
-      const g = c.createRadialGradient(cx - cr * 0.35, cy - cr * 0.35, 1, cx, cy, cr);
-      g.addColorStop(0, '#6a707c'); g.addColorStop(0.55, '#2b2e36'); g.addColorStop(1, '#121418');
-      c.fillStyle = g; c.beginPath(); c.arc(cx, cy, cr, 0, Math.PI * 2); c.fill();
-      c.lineWidth = 1.4; c.strokeStyle = isLight ? '#383c44' : '#787f8c'; c.stroke();
-      const a = KNOB_START + v * KNOB_SWEEP;
-      c.lineWidth = 2; c.strokeStyle = '#f8fafc';
-      c.beginPath(); c.moveTo(cx + Math.cos(a) * cr * 0.25, cy + Math.sin(a) * cr * 0.25); c.lineTo(cx + Math.cos(a) * cr * 0.88, cy + Math.sin(a) * cr * 0.88); c.stroke();
+      const sz = Number(cv.dataset.size || 42);
+      if (!bloodReady) return;
+      const n = bloodEx.sinter_ui_knob(
+        norm, sz, hexToRgba(accent),
+        isLight ? 0x262930ff : 0x2b2e36ff,
+        isLight ? 0x00000048 : 0x101216ff,
+        0xf8fafcff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS
+      );
+      execBloodDraw(cv, n, sz, sz);
     }
     function makeKnob({ label, size = 40, get, set, fmt, def, accent, isLight = false }) {
       const w = document.createElement('div'); w.className = 'knob-wrap';
@@ -316,20 +351,14 @@
       draw(); return w;
     }
     function drawLed(cv, on) {
-      const c = cv.getContext('2d'), sz = cv.width, cx = sz / 2, cy = sz / 2, r = sz * 0.34;
-      c.clearRect(0, 0, sz, sz); c.strokeStyle = '#484f5c'; c.lineWidth = 1.4; c.beginPath(); c.arc(cx, cy, r + 1.2, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = on ? '#ff3c24' : '#3a1614'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
-      if (on) { c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.arc(cx - r * 0.25, cy - r * 0.25, r * 0.28, 0, Math.PI * 2); c.fill(); }
+      if (!bloodReady) return;
+      const n = bloodEx.sinter_ui_led(on ? 1 : 0, 0xff3c24ff, cv.width, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+      execBloodDraw(cv, n);
     }
     function drawVu(cv, lvl, pk) {
-      const c = cv.getContext('2d'), w = cv.width, h = cv.height, segs = 12, sh = (h - 4) / segs;
-      c.clearRect(0, 0, w, h);
-      for (let i = 0; i < segs; i++) {
-        const f = (i + 1) / segs, y = (h - 2) - (i + 1) * sh + 1;
-        const lit = lvl >= f * 0.95, isPk = pk >= f - 0.08 && pk <= f + 0.08 && pk > 0.05;
-        c.fillStyle = (!lit && !isPk) ? '#1a1d24' : (f > 0.85 ? '#f04444' : (f > 0.65 ? '#f5bc30' : '#44d674'));
-        c.fillRect(2, y, w - 4, Math.max(2, sh - 1.2));
-      }
+      if (!bloodReady) return;
+      const n = bloodEx.sinter_ui_led_vu(lvl, pk, cv.width, cv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+      execBloodDraw(cv, n);
     }
 
     // ---------- Data ----------
@@ -450,16 +479,23 @@
           const inst = await WebAssembly.instantiate(bytes, {});
           const ex = inst.instance.exports;
           if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_drum_render ||
-              !ex.sinter_rebirth_dx7_render || !ex.sinter_rebirth_glitch_process) {
-            throw new Error('Faltan exports ReBirth en sinter_engines.wasm');
+              !ex.sinter_rebirth_dx7_render || !ex.sinter_rebirth_glitch_process ||
+              !ex.sinter_ui_knob || !ex.sinter_ui_analog_vu) {
+            throw new Error('Faltan exports Audio/UI en sinter_engines.wasm');
           }
           bloodEx = ex;
           wVoiceL = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
           wVoiceR = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
           wBlkL = ex.blood_alloc(BLOCK_LEN * 4, 4);
           wBlkR = ex.blood_alloc(BLOCK_LEN * 4, 4);
+          wCmds = ex.blood_alloc(UI_MAX_CMDS * 7 * 4, 4);
+          wCols = ex.blood_alloc(UI_MAX_CMDS * 4, 4);
+          wBands = ex.blood_alloc(12 * 4, 4);
+          wScope = ex.blood_alloc(128 * 4, 4);
           bloodReady = true;
-          setWasmBadge('BLOOD WASM: ACTIVE', true);
+          setWasmBadge('BLOOD WASM: AUDIO+UI', true);
+          knobDrawers.forEach((fn) => fn());
+          drawLed(document.getElementById('beatLed'), false);
           return true;
         } catch (err) {
           setWasmBadge('BLOOD WASM: ERROR', false);
@@ -949,34 +985,9 @@
     // ---------- Analog Needle VU, XY Pad, Collapsible Units & Scope ----------
     const needleVu = document.getElementById('needleVu');
     function drawNeedleVu(cv, level) {
-      const c = cv.getContext('2d'), w = cv.width, h = cv.height;
-      const cx = w * 0.5, cy = h * 0.94, r = Math.min(h * 0.74, w * 0.44);
-      const start = -Math.PI / 2 - 0.85, redStart = -Math.PI / 2 + 0.34, end = -Math.PI / 2 + 0.85;
-      c.clearRect(0, 0, w, h);
-      // Warm backlit face gradient
-      const bg = c.createRadialGradient(cx, cy - r * 0.6, 4, cx, cy - r * 0.4, r * 1.3);
-      bg.addColorStop(0, '#fff7dc'); bg.addColorStop(1, '#e0cca0');
-      c.fillStyle = bg; c.fillRect(0, 0, w, h);
-      // Scale arc (-20..0 dB) + red overload zone (0..+3 dB)
-      c.lineCap = 'round'; c.lineWidth = 1.6; c.strokeStyle = '#3a3428';
-      c.beginPath(); c.arc(cx, cy, r, start, redStart); c.stroke();
-      c.lineWidth = 2.6; c.strokeStyle = '#cc2a24';
-      c.beginPath(); c.arc(cx, cy, r, redStart, end); c.stroke();
-      for (let i = 0; i <= 8; i++) {
-        const f = i / 8, a = start + f * (end - start);
-        const inn = r * 0.83, out = (i === 6 || i === 8) ? r * 1.04 : r;
-        c.lineWidth = 1.1; c.strokeStyle = f >= 0.7 ? '#cc2a24' : '#2e2a22';
-        c.beginPath(); c.moveTo(cx + Math.cos(a) * inn, cy + Math.sin(a) * inn); c.lineTo(cx + Math.cos(a) * out, cy + Math.sin(a) * out); c.stroke();
-      }
-      c.fillStyle = '#3a3428'; c.font = 'bold 8px monospace'; c.textAlign = 'center';
-      c.fillText('VU', cx, cy - r * 0.36);
-      // Pivoting physical needle
-      const clamped = Math.max(0, Math.min(1, level));
-      const na = start + clamped * (end - start);
-      c.lineWidth = 1.6; c.strokeStyle = '#181410';
-      c.beginPath(); c.moveTo(cx + Math.cos(na) * 4, cy + Math.sin(na) * 4); c.lineTo(cx + Math.cos(na) * (r * 0.98), cy + Math.sin(na) * (r * 0.98)); c.stroke();
-      // Pivot cap
-      c.fillStyle = '#22201c'; c.beginPath(); c.arc(cx, cy, 4.5, 0, Math.PI * 2); c.fill();
+      if (!bloodReady) return;
+      const n = bloodEx.sinter_ui_analog_vu(level, cv.width, cv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+      execBloodDraw(cv, n);
     }
 
     const xyPad = document.getElementById('xyPad');
@@ -1007,18 +1018,9 @@
 
     const unitPeaks = { tb0: 0, tb1: 0, dx7: 0, u808: 0, u909: 0, glitch: 0, master: 0, gr: 0 };
     function drawHorizVu(cv, val, isGr = false) {
-      const c = cv.getContext('2d'), w = cv.width, h = cv.height, segs = 10, sw = (w - 4) / segs;
-      c.clearRect(0, 0, w, h);
-      c.fillStyle = '#0d0f13'; c.fillRect(0, 0, w, h);
-      for (let i = 0; i < segs; i++) {
-        const f = isGr ? (segs - i) / segs : (i + 1) / segs;
-        const x = 2 + i * sw + 0.5;
-        const lit = val >= f * 0.9;
-        if (!lit) c.fillStyle = '#20242c';
-        else if (isGr) c.fillStyle = f > 0.65 ? '#f04444' : '#f5bc30';
-        else c.fillStyle = f > 0.85 ? '#f04444' : (f > 0.65 ? '#f5bc30' : '#44d674');
-        c.fillRect(x, 2, Math.max(2, sw - 1.5), h - 4);
-      }
+      if (!bloodReady) return;
+      const n = bloodEx.sinter_ui_horiz_vu(val, isGr ? 1 : 0, cv.width, cv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+      execBloodDraw(cv, n);
     }
     function unitVuKey(el) {
       if (el.id === 'unitDx7') return 'dx7';
@@ -1084,33 +1086,37 @@
     renderPatternDependent = function () { _origRenderPat(); attachCollapseButtons(); };
 
     const needleVuR = document.getElementById('needleVuR');
-    const specCv = document.getElementById('specCanvas'), spCtx = specCv.getContext('2d');
+    const specCv = document.getElementById('specCanvas');
     const freqBuf = new Uint8Array(128);
-    const sc = document.getElementById('scopeCanvas'), sctx = sc.getContext('2d'), vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR'), wb = new Uint8Array(128);
+    const sc = document.getElementById('scopeCanvas'), vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR'), wb = new Uint8Array(128);
     let vu = 0, pk = 0;
     function anim() {
-      sctx.clearRect(0, 0, sc.width, sc.height); sctx.strokeStyle = '#2b2f36'; sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2); sctx.stroke();
-      let rms = 0; sctx.strokeStyle = RT().tAcc; sctx.lineWidth = 2; sctx.beginPath();
-      if (analyser) {
+      let rms = 0;
+      if (analyser && bloodReady) {
         analyser.getByteTimeDomainData(wb);
-        for (let i = 0; i < wb.length; i++) { const v = (wb[i] - 128) / 128; rms += v * v; const x = (i / (wb.length - 1)) * sc.width, y = sc.height / 2 + v * sc.height * 0.44; if (i === 0) sctx.moveTo(x, y); else sctx.lineTo(x, y); }
-        rms = Math.sqrt(rms / wb.length);
-        // 12-band FFT Spectrum Bars
-        analyser.getByteFrequencyData(freqBuf);
-        spCtx.clearRect(0, 0, specCv.width, specCv.height);
-        const bands = 12, bw = specCv.width / bands;
-        for (let b = 0; b < bands; b++) {
-          const val = freqBuf[b * 3] / 255;
-          const bh = Math.max(2, val * (specCv.height - 4));
-          spCtx.fillStyle = val > 0.82 ? '#f04444' : (val > 0.58 ? '#f5bc30' : '#2ae0c6');
-          spCtx.fillRect(b * bw + 1, specCv.height - bh - 2, bw - 2, bh);
+        const sArr = new Float32Array(bloodEx.memory.buffer, wScope, wb.length);
+        for (let i = 0; i < wb.length; i++) {
+          const v = (wb[i] - 128) / 128;
+          sArr[i] = v;
+          rms += v * v;
         }
-        // Peak limiter reduction readout from Blood WASM master output
+        rms = Math.sqrt(rms / wb.length);
+        const scN = bloodEx.sinter_ui_scope(wScope, wb.length, sc.width, sc.height, hexToRgba(RT().tAcc), wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        execBloodDraw(sc, scN);
+
+        analyser.getByteFrequencyData(freqBuf);
+        const bArr = new Float32Array(bloodEx.memory.buffer, wBands, 12);
+        for (let b = 0; b < 12; b++) bArr[b] = freqBuf[b * 3] / 255;
+        const spN = bloodEx.sinter_ui_spectrum(wBands, 12, specCv.width, specCv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        execBloodDraw(specCv, spN);
+
         unitPeaks.gr = Math.min(1, Math.max(0, (lastMasterPeak - 0.78) * 4.5));
-      } else {
-        sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2);
+      } else if (bloodReady) {
+        const scN = bloodEx.sinter_ui_scope(wScope, 0, sc.width, sc.height, hexToRgba(RT().tAcc), wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        execBloodDraw(sc, scN);
+        const spN = bloodEx.sinter_ui_spectrum(wBands, 12, specCv.width, specCv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        execBloodDraw(specCv, spN);
       }
-      sctx.stroke();
       const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.88; pk = tgt > pk ? tgt : Math.max(0, pk - 0.006);
       drawNeedleVu(needleVu, vu);
       drawNeedleVu(needleVuR, vu * 0.94 + (state.playing ? 0.03 : 0));

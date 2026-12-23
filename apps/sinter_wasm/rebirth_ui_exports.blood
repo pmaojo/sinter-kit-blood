@@ -1,0 +1,285 @@
+namespace sinter_wasm
+
+// Pure Blood WASM 2D vector draw-command encoder (zero FFI, zero heap allocs).
+// Each command writes 7 f32 values to `cmds` (`op, p0, p1, p2, p3, p4, p5`)
+// and 1 packed `0xRRGGBBAA` u32 to `cols`:
+//   op 1 = fillRect(x, y, w, h, rx, 0)
+//   op 2 = strokeRect(x, y, w, h, rx, lw)
+//   op 3 = fillCircle(cx, cy, r, 0, 0, 0)
+//   op 4 = strokeCircle(cx, cy, r, lw, 0, 0)
+//   op 5 = strokeArc(cx, cy, r, start_rad, end_rad, lw)
+//   op 6 = strokeLine(x0, y0, x1, y1, lw, 0)
+
+fn clamp01(v: f32) -> f32 {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+fn push_cmd(
+    mut cmds: [f32],
+    mut cols: [u32],
+    idx: u64,
+    op: f32,
+    p0: f32,
+    p1: f32,
+    p2: f32,
+    p3: f32,
+    p4: f32,
+    p5: f32,
+    rgba: u32,
+) -> u64 {
+    let base = idx * 7u64
+    if base + 6u64 >= cmds.len() || idx >= cols.len() {
+        return idx
+    }
+    cmds[base] = op
+    cmds[base + 1u64] = p0
+    cmds[base + 2u64] = p1
+    cmds[base + 3u64] = p2
+    cmds[base + 4u64] = p3
+    cmds[base + 5u64] = p4
+    cmds[base + 6u64] = p5
+    cols[idx] = rgba
+    idx + 1u64
+}
+
+/// Hardware rotary knob matching `sinter_ui`'s 270-degree arc, directional shadow, cap & needle.
+@export("sinter_ui_knob")
+pub fn sinter_ui_knob(
+    norm: f32,
+    size: f32,
+    accent_rgba: u32,
+    cap_rgba: u32,
+    track_rgba: u32,
+    text_rgba: u32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let t = clamp01(norm)
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let track_r = size * 0.41
+    let cap_r = size * 0.30
+    let start: f32 = 2.3561945
+    let sweep: f32 = 4.7123890
+    let end = start + sweep
+    let cur = start + t * sweep
+
+    let c: u64 = 0u64
+    // Background 270° track arc
+    c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, track_r, start, end, 3.0, track_rgba)
+    // Active value arc
+    if t > 0.008 {
+        c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, track_r, start, cur, 3.2, accent_rgba)
+    }
+    // Single light-direction (top-left) cast shadow
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx + 1.5, cy + 2.2, cap_r, 0.0, 0.0, 0.0, 0x00000080u32)
+    // Knob cap body + rim highlight
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, cap_r, 0.0, 0.0, 0.0, cap_rgba)
+    c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, cap_r, 1.4, 0.0, 0.0, 0xFFFFFF38u32)
+    // Pointer line
+    let px0 = cx + std.f32.cos(cur) * (cap_r * 0.22)
+    let py0 = cy + std.f32.sin(cur) * (cap_r * 0.22)
+    let px1 = cx + std.f32.cos(cur) * (cap_r * 0.86)
+    let py1 = cy + std.f32.sin(cur) * (cap_r * 0.86)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, px0, py0, px1, py1, 2.2, 0.0, text_rgba)
+    c.to_u32()
+}
+
+/// Backlit analog needle VU meter matching `sinter_ui.analog_vu`.
+@export("sinter_ui_analog_vu")
+pub fn sinter_ui_analog_vu(
+    level: f32,
+    w: f32,
+    h: f32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let lvl = clamp01(level)
+    let cx = w * 0.5
+    let cy = h * 0.90
+    let r = if h * 0.72 < w * 0.43 { h * 0.72 } else { w * 0.43 }
+    let start: f32 = -2.4207963
+    let red: f32 = -1.2307963
+    let end: f32 = -0.7207963
+    let na = start + lvl * (end - start)
+
+    let c: u64 = 0u64
+    // Warm cream backlit window + brass border
+    c = push_cmd(mut cmds, mut cols, c, 1.0, 1.0, 1.0, w - 2.0, h - 2.0, 4.0, 0.0, 0xF3E6C4FFu32)
+    c = push_cmd(mut cmds, mut cols, c, 2.0, 1.0, 1.0, w - 2.0, h - 2.0, 4.0, 1.4, 0x6B5836FFu32)
+    // Scale arcs (normal + red overload zone)
+    c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, r, start, red, 1.5, 0x3A3428FFu32)
+    c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, r, red, end, 2.3, 0xCC2A24FFu32)
+    // 7 scale tick marks
+    for i in 0..7u64 {
+        let frac = i.to_f32() / 6.0
+        let ang = start + frac * (end - start)
+        let tc = if ang >= red { 0xCC2A24FFu32 } else { 0x3A3428FFu32 }
+        let x0 = cx + std.f32.cos(ang) * (r * 0.80)
+        let y0 = cy + std.f32.sin(ang) * (r * 0.80)
+        let x1 = cx + std.f32.cos(ang) * (r * 1.05)
+        let y1 = cy + std.f32.sin(ang) * (r * 1.05)
+        c = push_cmd(mut cmds, mut cols, c, 6.0, x0, y0, x1, y1, 1.1, 0.0, tc)
+    }
+    // Needle + shadow + pivot cap
+    let nx = cx + std.f32.cos(na) * (r * 0.96)
+    let ny = cy + std.f32.sin(na) * (r * 0.96)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, cx + 1.0, cy + 1.0, nx + 1.0, ny + 1.0, 1.6, 0.0, 0x00000040u32)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, cx, cy, nx, ny, 1.6, 0.0, 0x181410FFu32)
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, 3.4, 0.0, 0.0, 0.0, 0x22201CFFu32)
+    c.to_u32()
+}
+
+/// 12-segment vertical LED VU meter with peak hold.
+@export("sinter_ui_led_vu")
+pub fn sinter_ui_led_vu(
+    level: f32,
+    peak: f32,
+    w: f32,
+    h: f32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let lvl = clamp01(level)
+    let pk = clamp01(peak)
+    let segs: u64 = 12u64
+    let step_h = h / segs.to_f32()
+    let c: u64 = 0u64
+    c = push_cmd(mut cmds, mut cols, c, 1.0, 0.0, 0.0, w, h, 2.0, 0.0, 0x0D0F13FFu32)
+    for i in 0..segs {
+        let frac = (i + 1u64).to_f32() / segs.to_f32()
+        let y = h - (i + 1u64).to_f32() * step_h + 1.0
+        let lit = lvl >= frac * 0.90
+        let is_pk = pk >= frac - 0.08 && pk <= frac + 0.08
+        let col = if !lit && !is_pk {
+            0x20252EFFu32
+        } else if frac > 0.85 {
+            0xF04444FFu32
+        } else if frac > 0.65 {
+            0xF5BC30FFu32
+        } else {
+            0x2CE06AFFu32
+        }
+        c = push_cmd(mut cmds, mut cols, c, 1.0, 1.0, y, w - 2.0, step_h - 1.8, 1.0, 0.0, col)
+    }
+    c.to_u32()
+}
+
+/// 10-segment horizontal unit-header VU / Gain-Reduction meter.
+@export("sinter_ui_horiz_vu")
+pub fn sinter_ui_horiz_vu(
+    level: f32,
+    is_gr: u32,
+    w: f32,
+    h: f32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let lvl = clamp01(level)
+    let segs: u64 = 10u64
+    let step_w = w / segs.to_f32()
+    let c: u64 = 0u64
+    c = push_cmd(mut cmds, mut cols, c, 1.0, 0.0, 0.0, w, h, 2.0, 0.0, 0x0B0E12FFu32)
+    for i in 0..segs {
+        let frac = (i + 1u64).to_f32() / segs.to_f32()
+        let lit = lvl >= frac * 0.85
+        let x = if is_gr != 0u32 {
+            w - (i + 1u64).to_f32() * step_w + 1.0
+        } else {
+            i.to_f32() * step_w + 1.0
+        }
+        let col = if !lit {
+            0x1E232CFFu32
+        } else if is_gr != 0u32 {
+            if frac > 0.5 { 0xF04444FFu32 } else { 0xF59E0BFFu32 }
+        } else if frac > 0.82 {
+            0xF04444FFu32
+        } else if frac > 0.58 {
+            0xF5BC30FFu32
+        } else {
+            0x2CE06AFFu32
+        }
+        c = push_cmd(mut cmds, mut cols, c, 1.0, x, 1.0, step_w - 1.8, h - 2.0, 1.0, 0.0, col)
+    }
+    c.to_u32()
+}
+
+/// Hardware LED jewel indicator with bezel and specular highlight.
+@export("sinter_ui_led")
+pub fn sinter_ui_led(
+    on: u32,
+    color_rgba: u32,
+    size: f32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let r = size * 0.36
+    let c: u64 = 0u64
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, r + 1.4, 0.0, 0.0, 0.0, 0x16181CFFu32)
+    let body = if on != 0u32 { color_rgba } else { 0x3A2020FFu32 }
+    if on != 0u32 {
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, r + 2.4, 0.0, 0.0, 0.0, (color_rgba & 0xFFFFFF00u32) | 0x44u32)
+    }
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, r, 0.0, 0.0, 0.0, body)
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx - r * 0.28, cy - r * 0.28, r * 0.32, 0.0, 0.0, 0.0, 0xFFFFFFAAu32)
+    c.to_u32()
+}
+
+/// 12-band FFT spectrum bar chart encoded in Blood WASM.
+@export("sinter_ui_spectrum")
+pub fn sinter_ui_spectrum(
+    bands: [f32],
+    w: f32,
+    h: f32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let n = if bands.len() < 12u64 { bands.len() } else { 12u64 }
+    let c: u64 = 0u64
+    c = push_cmd(mut cmds, mut cols, c, 1.0, 0.0, 0.0, w, h, 3.0, 0.0, 0x0B0F14FFu32)
+    if n == 0u64 { return c.to_u32() }
+    let bw = w / n.to_f32()
+    for i in 0..n {
+        let v = clamp01(bands[i])
+        let bh = v * (h - 4.0)
+        let bar_h = if bh < 2.0 { 2.0 } else { bh }
+        let col = if v > 0.82 { 0xF04444FFu32 } else if v > 0.58 { 0xF5BC30FFu32 } else { 0x2AE0C6FFu32 }
+        c = push_cmd(mut cmds, mut cols, c, 1.0, i.to_f32() * bw + 1.0, h - bar_h - 2.0, bw - 2.0, bar_h, 1.0, 0.0, col)
+    }
+    c.to_u32()
+}
+
+/// Oscilloscope trace encoded in Blood WASM.
+@export("sinter_ui_scope")
+pub fn sinter_ui_scope(
+    samples: [f32],
+    w: f32,
+    h: f32,
+    accent_rgba: u32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let c: u64 = 0u64
+    c = push_cmd(mut cmds, mut cols, c, 1.0, 0.0, 0.0, w, h, 3.0, 0.0, 0x0B0F14FFu32)
+    let mid = h * 0.5
+    if samples.len() < 2u64 {
+        c = push_cmd(mut cmds, mut cols, c, 6.0, 0.0, mid, w, mid, 1.2, 0.0, accent_rgba)
+        return c.to_u32()
+    }
+    let pts: u64 = 32u64
+    let step = samples.len().to_f32() / pts.to_f32()
+    for i in 0..(pts - 1u64) {
+        let s0 = (i.to_f32() * step).to_u64()
+        let s1 = ((i + 1u64).to_f32() * step).to_u64()
+        let idx0 = if s0 < samples.len() { s0 } else { samples.len() - 1u64 }
+        let idx1 = if s1 < samples.len() { s1 } else { samples.len() - 1u64 }
+        let x0 = i.to_f32() * (w / (pts - 1u64).to_f32())
+        let x1 = (i + 1u64).to_f32() * (w / (pts - 1u64).to_f32())
+        let y0 = mid - samples[idx0] * (h * 0.42)
+        let y1 = mid - samples[idx1] * (h * 0.42)
+        c = push_cmd(mut cmds, mut cols, c, 6.0, x0, y0, x1, y1, 1.5, 0.0, accent_rgba)
+    }
+    c.to_u32()
+}
