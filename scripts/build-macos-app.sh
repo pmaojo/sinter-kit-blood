@@ -8,10 +8,10 @@ APP_NAME="ReBirth Sinter Kit"
 BUNDLE_DIR="dist/${APP_NAME}.app"
 BIN_NAME="rebirth_app"
 
-echo "==> Building ${BIN_NAME} (release) with Blood..."
+echo "==> Building ${BIN_NAME}.main (release) with Blood..."
 rm -rf dist
 mkdir -p "${BUNDLE_DIR}/Contents/MacOS" "${BUNDLE_DIR}/Contents/Resources"
-blood build "${BIN_NAME}" --release -o "${BUNDLE_DIR}/Contents/MacOS/${BIN_NAME}"
+blood build "${BIN_NAME}.main" --release -o "${BUNDLE_DIR}/Contents/MacOS/${BIN_NAME}"
 
 cat > "${BUNDLE_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
