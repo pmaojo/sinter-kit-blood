@@ -6,57 +6,132 @@
   <title>ReBirth RB-338 + Chord Machine (Rackai / Sinter Kit Blood)</title>
   <style>
     * { box-sizing: border-box; }
+    :root {
+      --desk: radial-gradient(circle at 50% 0%, #242a34 0%, #101318 62%, #090b0f 100%);
+      --chassis-bg: linear-gradient(180deg, #2d323a 0%, #1c2026 100%);
+      --rail: #171a1f;
+      --transport-bg: linear-gradient(180deg, #747a84 0%, #50555f 55%, #444952 100%);
+      --transport-fg: #121519;
+      --brand-fg: #f4f7fb;
+      --fx-col-bg: linear-gradient(180deg, #545b66 0%, #383d46 100%);
+      --fx-card-bg: linear-gradient(180deg, #4b515c 0%, #3b4049 100%);
+      --lcd-fg: #ff442b;
+      --lcd-glow: rgba(255,68,43,0.55);
+      --accent: #2ae0c6;
+    }
+    [data-theme="obsidian"] {
+      --desk: radial-gradient(circle at 50% 0%, #161c28 0%, #0a0d14 68%, #05070b 100%);
+      --chassis-bg: linear-gradient(180deg, #171c26 0%, #0e1218 100%);
+      --rail: #0a0d12;
+      --transport-bg: linear-gradient(180deg, #242b38 0%, #151a24 100%);
+      --transport-fg: #c9d4e6;
+      --brand-fg: #f2f7ff;
+      --fx-col-bg: linear-gradient(180deg, #1e2531 0%, #121720 100%);
+      --fx-card-bg: linear-gradient(180deg, #1a212d 0%, #121722 100%);
+      --lcd-fg: #34f5d2;
+      --lcd-glow: rgba(52,245,210,0.52);
+      --accent: #34f5d2;
+    }
+    [data-theme="brass"] {
+      --desk: radial-gradient(circle at 50% 0%, #332a1e 0%, #17130e 66%, #0c0a07 100%);
+      --chassis-bg: linear-gradient(180deg, #2e261d 0%, #1b1610 100%);
+      --rail: #15110c;
+      --transport-bg: linear-gradient(180deg, #b89f74 0%, #87714c 60%, #6d5a3b 100%);
+      --transport-fg: #1c150c;
+      --brand-fg: #fff5df;
+      --fx-col-bg: linear-gradient(180deg, #4b3f30 0%, #2f271d 100%);
+      --fx-card-bg: linear-gradient(180deg, #423729 0%, #2b231a 100%);
+      --lcd-fg: #ffaa2b;
+      --lcd-glow: rgba(255,170,43,0.55);
+      --accent: #f0b64a;
+    }
     body {
-      margin: 0; padding: 10px; background: #14171c; color: #eef2f7;
+      margin: 0; padding: 8px; background: var(--desk); color: #eef2f7; min-height: 100vh;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      display: flex; justify-content: center; user-select: none;
+      display: flex; justify-content: center; align-items: flex-start; user-select: none;
     }
     .chassis {
-      width: 100%; max-width: 1180px; background: #262930;
-      border: 2px solid #0d0f12; border-radius: 6px; padding: 6px;
-      box-shadow: 0 18px 48px rgba(0,0,0,0.65);
-      display: flex; flex-direction: column; gap: 5px;
+      position: relative;
+      width: 100%; max-width: 1200px; background: var(--chassis-bg);
+      border: 2px solid #090b0e; border-radius: 8px; padding: 6px 14px;
+      box-shadow:
+        inset 0 1px 0 rgba(255,255,255,0.12),
+        inset 11px 0 0 var(--rail), inset -11px 0 0 var(--rail),
+        0 24px 64px rgba(0,0,0,0.72);
+      display: flex; flex-direction: column; gap: 4px;
     }
+    /* Machined rack ear screws */
+    .chassis::before, .chassis::after {
+      content: ""; position: absolute; top: 14px; bottom: 14px; width: 7px; pointer-events: none;
+      background-image:
+        radial-gradient(circle at 50% 6%, #8e96a3 0 2.5px, #2b3038 2.6px 3.4px, transparent 3.5px),
+        radial-gradient(circle at 50% 50%, #8e96a3 0 2.5px, #2b3038 2.6px 3.4px, transparent 3.5px),
+        radial-gradient(circle at 50% 94%, #8e96a3 0 2.5px, #2b3038 2.6px 3.4px, transparent 3.5px);
+    }
+    .chassis::before { left: 2.5px; }
+    .chassis::after { right: 2.5px; }
+
     /* Top RB-338 Transport Bar */
     .transport {
-      background: linear-gradient(180deg, #6b7079 0%, #4d5159 100%);
-      border: 1px solid #16181c; border-radius: 4px; padding: 5px 8px;
+      background:
+        repeating-linear-gradient(180deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 3px),
+        var(--transport-bg);
+      border: 1px solid #121418; border-radius: 4px; padding: 4px 8px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(0,0,0,0.35), 0 2px 6px rgba(0,0,0,0.35);
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
-      color: #111;
+      color: var(--transport-fg);
     }
-    .t-grp { display: flex; align-items: center; gap: 6px; }
-    .t-lbl { font-size: 9px; font-weight: 800; color: #1a1d22; letter-spacing: 0.04em; text-transform: uppercase; }
+    .t-grp { display: flex; align-items: center; gap: 5px; }
+    .t-lbl { font-size: 8.5px; font-weight: 900; color: var(--transport-fg); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.92; }
     .led-box {
-      background: #140808; border: 1.5px solid #2b2e35; border-radius: 3px;
-      color: #ff3824; font-weight: 800; font-size: 13px; padding: 2px 6px;
-      min-width: 44px; text-align: center; letter-spacing: 0.06em;
-      box-shadow: inset 0 1px 4px rgba(0,0,0,0.8);
+      position: relative;
+      background: linear-gradient(180deg, #0b0606 0%, #160a0a 100%);
+      border: 1.5px solid #2b2e35; border-radius: 3px;
+      color: var(--lcd-fg); text-shadow: 0 0 8px var(--lcd-glow);
+      font-weight: 900; font-size: 12.5px; padding: 1.5px 6px;
+      min-width: 42px; text-align: center; letter-spacing: 0.08em;
+      font-variant-numeric: tabular-nums;
+      box-shadow: inset 0 2px 5px rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.12);
+    }
+    /* Custom machined Shuffle slider */
+    #shuffleRange { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px; background: #14171d; border: 1px solid #090a0c; outline: none; box-shadow: inset 0 1px 3px rgba(0,0,0,0.8); }
+    #shuffleRange::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 12px; height: 15px; border-radius: 2px;
+      background: linear-gradient(180deg, #f2f5fa 0%, #9fa6b2 100%);
+      border: 1px solid #1d2128; cursor: ew-resize;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.55), inset 0 1px 0 #fff;
+    }
+    .theme-sel {
+      font-family: inherit; font-size: 8.5px; font-weight: 900; letter-spacing: 0.04em;
+      padding: 2.5px 5px; border-radius: 3px; border: 1px solid #1a1e24;
+      background: #14181f; color: var(--accent); cursor: pointer;
     }
     .sq-btn {
-      font-family: inherit; font-size: 10px; font-weight: 800;
-      padding: 3px 6px; border: 1px solid #22262c; border-radius: 3px;
-      background: linear-gradient(180deg, #c7cbd1 0%, #969ba3 100%);
+      font-family: inherit; font-size: 9.5px; font-weight: 900;
+      padding: 2.5px 6px; border: 1px solid #1e2228; border-radius: 3px;
+      background: linear-gradient(180deg, #dcdfe5 0%, #a3a9b3 100%);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.65), 0 1px 2px rgba(0,0,0,0.3);
       color: #16181c; cursor: pointer;
     }
     .sq-btn:active { transform: translateY(1px); }
-    .sq-btn.play-on { background: linear-gradient(180deg, #b8ff3c 0%, #72c414 100%); color: #101f00; border-color: #2c4a08; }
-    .sq-btn.red-on { background: #e03a2a; color: #fff; border-color: #5c120b; }
-    .sq-btn.amber-on { background: #f29d35; color: #1b0f00; }
-    .brand { display: flex; align-items: center; gap: 8px; }
-    .brand-title { font-size: 14px; font-weight: 900; color: #f0f4f8; text-shadow: 0 1px 2px #000; letter-spacing: -0.02em; }
-    .brand-sub { font-size: 9px; font-weight: 800; color: #1c2026; background: #9da3ad; padding: 1px 5px; border-radius: 2px; }
-    .wasm-pill { font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 999px; border: 1px solid #2ae0c6; background: #0f2421; color: #2ae0c6; }
+    .sq-btn.play-on { background: linear-gradient(180deg, #c2ff47 0%, #6ac210 100%); color: #102000; border-color: #274406; box-shadow: 0 0 8px rgba(122,224,26,0.35), inset 0 1px 0 rgba(255,255,255,0.65); }
+    .sq-btn.red-on { background: linear-gradient(180deg, #f25544 0%, #c62a1b 100%); color: #fff; border-color: #5c120b; }
+    .sq-btn.amber-on { background: linear-gradient(180deg, #ffbc57 0%, #de811b 100%); color: #1f1100; border-color: #5c3204; }
+    .brand { display: flex; align-items: center; gap: 6px; }
+    .brand-title { font-size: 13.5px; font-weight: 900; color: var(--brand-fg); text-shadow: 0 1px 3px rgba(0,0,0,0.75); letter-spacing: -0.02em; }
+    .brand-sub { font-size: 8px; font-weight: 900; color: #121519; background: linear-gradient(180deg, #c4cbd6 0%, #8f96a2 100%); padding: 1.5px 5px; border-radius: 2px; letter-spacing: 0.04em; }
+    .wasm-pill { font-size: 8.5px; font-weight: 900; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--accent); background: #0d1d1c; color: var(--accent); box-shadow: 0 0 8px rgba(42,224,198,0.18); }
 
     /* Main 2-column RB-338 Body */
-    .main-grid { display: grid; grid-template-columns: 1fr 188px; gap: 5px; align-items: stretch; }
-    .rows-col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .main-grid { display: grid; grid-template-columns: 1fr 188px; gap: 4px; align-items: stretch; }
+    .rows-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 
     /* Authentic 3-column Hardware Row: [PATTERN] [INSTRUMENT] [MIX] */
     .unit-row {
       position: relative;
-      display: grid; grid-template-columns: 108px 1fr 98px; gap: 3px;
-      border: 1.5px solid #0d0f12; border-radius: 5px; background: #16181d; padding: 3px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 3px 8px rgba(0,0,0,0.45);
+      display: grid; grid-template-columns: 108px 1fr 100px; gap: 3px;
+      border: 1.5px solid #0b0d10; border-radius: 5px; background: #14171c; padding: 2.5px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 3px 8px rgba(0,0,0,0.48);
     }
     .pat-bay {
       background:
@@ -210,47 +285,53 @@
       background: linear-gradient(180deg, #cbd0d8 0%, #a2a8b2 100%); color: #1c2026;
       box-shadow: inset 0 1px 0 rgba(255,255,255,0.5);
     }
-    .fx-toggle.on { background: #d6f1ff; color: #053d56; box-shadow: inset 0 0 0 1px #1da1c4; }
-    .fx-toggle.comp-on { background: #ffe4a3; color: #4d2e00; }
+    .fx-toggle.on { background: linear-gradient(180deg, #e1f6ff 0%, #b5e7fb 100%); color: #053d56; box-shadow: inset 0 0 0 1px #1da1c4; }
+    .fx-toggle.comp-on { background: linear-gradient(180deg, #fff0c2 0%, #f5cd73 100%); color: #4d2e00; }
+    .fx-toggle.red-on { background: linear-gradient(180deg, #f25a46 0%, #c42919 100%); color: #fff; border-color: #5c120b; }
 
     /* Far-Right Master FX Rack */
     .master-col {
-      background: linear-gradient(180deg, #565c66 0%, #3d424a 100%);
-      border: 1.5px solid #101216; border-radius: 4px; padding: 4px;
-      display: flex; flex-direction: column; gap: 5px;
+      background:
+        repeating-linear-gradient(180deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 1px, transparent 3px),
+        var(--fx-col-bg);
+      border: 1.5px solid #0b0d10; border-radius: 5px; padding: 4px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12), 0 3px 8px rgba(0,0,0,0.45);
+      display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
     }
     .fx-card {
-      background: #484d57; border: 1px solid #1b1e24; border-radius: 3px; padding: 4px;
-      display: flex; flex-direction: column; gap: 4px;
+      background: var(--fx-card-bg); border: 1px solid #161a20; border-radius: 3px; padding: 4px;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), inset 0 -1px 0 rgba(0,0,0,0.35);
+      display: flex; flex-direction: column; gap: 3px;
     }
     .fx-row { display: flex; align-items: center; justify-content: space-around; gap: 4px; }
     .master-meters { display: flex; align-items: center; justify-content: space-around; gap: 6px; padding: 2px 0; }
-    .pcf-mini { display: grid; grid-template-columns: repeat(16, 1fr); gap: 1px; height: 28px; align-items: end; background: #14171c; padding: 2px; border-radius: 2px; }
+    .pcf-mini { display: grid; grid-template-columns: repeat(16, 1fr); gap: 1.5px; height: 26px; align-items: end; background: #0c0f14; padding: 2px; border-radius: 2px; border: 1px solid #222730; box-shadow: inset 0 1px 4px rgba(0,0,0,0.8); }
     .pcf-mini button {
-      width: 100%; border: 0; background: #2aa7c4; border-radius: 1px 1px 0 0; padding: 0; cursor: pointer;
+      width: 100%; border: 0; background: linear-gradient(180deg, #43d3ef 0%, #1d8aa6 100%); border-radius: 1px 1px 0 0; padding: 0; cursor: pointer;
     }
-    .pcf-mini button.ph { background: #ff6a28; }
+    .pcf-mini button.ph { background: linear-gradient(180deg, #ff9947 0%, #e04c18 100%); }
 
     /* Chord Machine Controls */
-    .cm-bar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .cm-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
     .cm-bar select {
-      font-family: inherit; font-size: 9px; font-weight: 800;
-      padding: 2px 4px; border-radius: 2px; border: 1px solid #3c4f6b;
-      background: #101620; color: #dbeafe;
+      font-family: inherit; font-size: 8.5px; font-weight: 800;
+      padding: 2px 4px; border-radius: 2.5px; border: 1px solid #3c4f6b;
+      background: #0d131c; color: #dbeafe; cursor: pointer;
     }
     .chord-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
     .c-slot {
-      background: #101620; border: 1px solid #2b3c54; border-radius: 3px; padding: 3px;
+      background: #0d131c; border: 1px solid #28384f; border-radius: 3px; padding: 2.5px;
       display: flex; flex-direction: column; gap: 2px; align-items: stretch;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
     }
-    .c-slot.on { border-color: #2ae0c6; background: #12232c; }
+    .c-slot.on { border-color: var(--accent); background: linear-gradient(180deg, #132833 0%, #0d1c24 100%); box-shadow: 0 0 8px rgba(42,224,198,0.14); }
     .c-slot.playhead { box-shadow: inset 0 0 0 2px #ff6a28; }
     .c-slot button {
-      font-family: inherit; font-size: 9px; font-weight: 900; padding: 2px 0;
-      border: 0; border-radius: 2px; background: #223147; color: #bcd4f0; cursor: pointer;
+      font-family: inherit; font-size: 8.5px; font-weight: 900; padding: 2px 0;
+      border: 0; border-radius: 2px; background: #1d2a3d; color: #bcd4f0; cursor: pointer;
     }
-    .c-slot.on button.trig { background: #2ae0c6; color: #05221e; }
-    .c-slot select { font-size: 8px; padding: 1px; background: #0c1118; color: #e2ecf8; border: 1px solid #28364a; }
+    .c-slot.on button.trig { background: linear-gradient(180deg, #3ef2d7 0%, #1ba893 100%); color: #03201c; }
+    .c-slot select { font-size: 8px; padding: 1px; background: #0a0f16; color: #e2ecf8; border: 1px solid #28364a; border-radius: 2px; }
     @media (max-width: 960px) {
       .main-grid { grid-template-columns: 1fr; }
       .unit-row { grid-template-columns: 1fr; }
@@ -283,7 +364,11 @@
       </div>
       <div class="brand">
         <span class="brand-title">ReBirth RB-338</span>
-        <span class="brand-sub">+ CHORD MACHINE</span>
+        <select id="studioTheme" class="theme-sel" title="Studio Theme">
+          <option value="silver">SILVER '97</option>
+          <option value="obsidian">OBSIDIAN</option>
+          <option value="brass">BRASS</option>
+        </select>
         <span class="wasm-pill" id="wasmBadge">BLOOD WASM...</span>
       </div>
     </div>
@@ -1026,6 +1111,7 @@
     document.getElementById('dlyDec').onclick = () => { state.dlySteps = Math.max(1, state.dlySteps - 1); document.getElementById('dlyStepsLcd').textContent = String(state.dlySteps); };
     document.getElementById('dlyInc').onclick = () => { state.dlySteps = Math.min(8, state.dlySteps + 1); document.getElementById('dlyStepsLcd').textContent = String(state.dlySteps); };
     document.getElementById('masterCompBtn').onclick = (e) => { state.masterComp = !state.masterComp; e.target.classList.toggle('comp-on', state.masterComp); e.target.textContent = state.masterComp ? 'COMP ON' : 'COMP OFF'; };
+    document.getElementById('studioTheme').onchange = (e) => { document.documentElement.dataset.theme = e.target.value; };
     window.addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'BUTTON') { e.preventDefault(); state.playing ? stop() : start(); } });
 
     renderAll();
