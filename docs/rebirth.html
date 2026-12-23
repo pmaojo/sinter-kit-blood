@@ -3,1240 +3,886 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ReBirth RB-338 + Glitch FX // Sinter Kit Blood</title>
+  <title>ReBirth RB-338 + Chord Machine (Rackai / Sinter Kit Blood)</title>
   <style>
     * { box-sizing: border-box; }
     body {
-      margin: 0; padding: 12px; background: #101216; color: #e8ecf2;
+      margin: 0; padding: 10px; background: #14171c; color: #eef2f7;
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      user-select: none;
+      display: flex; justify-content: center; user-select: none;
     }
-    .rack { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
-    .unit {
-      border-radius: 10px; border: 2px solid var(--u-border, #484f5c);
-      background: linear-gradient(180deg, var(--u-surface, #262a32) 0%, var(--u-chassis, #1c1f25) 100%);
-      color: var(--u-text, #e8ecf2); padding: 10px 12px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 8px 20px rgba(0,0,0,0.45);
-      display: flex; flex-direction: column; gap: 8px;
+    .chassis {
+      width: 100%; max-width: 1180px; background: #262930;
+      border: 2px solid #0d0f12; border-radius: 6px; padding: 6px;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.65);
+      display: flex; flex-direction: column; gap: 5px;
     }
-    .unit-dark { box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 8px 20px rgba(0,0,0,0.55); }
-    .unit-head {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--u-border, #484f5c);
+    /* Top RB-338 Transport Bar */
+    .transport {
+      background: linear-gradient(180deg, #6b7079 0%, #4d5159 100%);
+      border: 1px solid #16181c; border-radius: 4px; padding: 5px 8px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      color: #111;
     }
-    .title-grp { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; }
-    .screw {
-      width: 10px; height: 10px; border-radius: 50%; border: 1px solid #444;
-      background: radial-gradient(circle at 30% 30%, #d8dce2, #585e68 65%, #2a2e34);
-      position: relative; display: inline-block; flex-shrink: 0;
+    .t-grp { display: flex; align-items: center; gap: 6px; }
+    .t-lbl { font-size: 9px; font-weight: 800; color: #1a1d22; letter-spacing: 0.04em; text-transform: uppercase; }
+    .led-box {
+      background: #140808; border: 1.5px solid #2b2e35; border-radius: 3px;
+      color: #ff3824; font-weight: 800; font-size: 13px; padding: 2px 6px;
+      min-width: 44px; text-align: center; letter-spacing: 0.06em;
+      box-shadow: inset 0 1px 4px rgba(0,0,0,0.8);
     }
-    .screw::after {
-      content: ""; position: absolute; left: 2px; right: 2px; top: 4px; height: 1.5px;
-      background: rgba(20,22,26,0.65); transform: rotate(-32deg);
+    .sq-btn {
+      font-family: inherit; font-size: 10px; font-weight: 800;
+      padding: 3px 6px; border: 1px solid #22262c; border-radius: 3px;
+      background: linear-gradient(180deg, #c7cbd1 0%, #969ba3 100%);
+      color: #16181c; cursor: pointer;
     }
-    .model-tag { font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 3px; letter-spacing: 0.1em; background: #1e2127; color: #f5f7fa; }
-    .tag-303 { background: #1a1c20; color: #f4f6f8; border: 1px solid #555; }
-    .tag-808 { background: #d83428; color: #fff; }
-    .tag-909 { background: #e86624; color: #fff; }
-    .tag-fx { background: #262a32; color: #f5a623; border: 1px solid #f5a623; }
-    .tag-glitch { background: #221630; color: #f472b6; border: 1px solid #f472b6; }
-    .tag-dx7 { background: #102420; color: #2ae0c6; border: 1px solid #2ae0c6; }
-    .chord-grid { display: grid; grid-template-columns: repeat(8, minmax(64px, 1fr)); gap: 5px; flex: 1; min-width: 540px; }
-    .chord-btn { height: 40px; border-radius: 5px; border: 1px solid #284e4a; background: #122024; color: #a8d8d0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-size: 11px; font-weight: 900; padding: 2px; }
-    .chord-btn.on { background: #164440; color: #2ae0c6; border-color: #2ae0c6; }
-    .chord-btn.playhead { outline: 2px solid #fff; outline-offset: -1px; }
-    .chord-sub { font-size: 8px; opacity: 0.78; font-weight: 700; }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-    button, select {
-      font-family: inherit; font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
-      padding: 4px 7px; border-radius: 4px; cursor: pointer;
-      border: 1px solid var(--u-border, #484f5c); background: #262a32; color: #f0f2f6;
+    .sq-btn:active { transform: translateY(1px); }
+    .sq-btn.play-on { background: linear-gradient(180deg, #b8ff3c 0%, #72c414 100%); color: #101f00; border-color: #2c4a08; }
+    .sq-btn.red-on { background: #e03a2a; color: #fff; border-color: #5c120b; }
+    .sq-btn.amber-on { background: #f29d35; color: #1b0f00; }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .brand-title { font-size: 14px; font-weight: 900; color: #f0f4f8; text-shadow: 0 1px 2px #000; letter-spacing: -0.02em; }
+    .brand-sub { font-size: 9px; font-weight: 800; color: #1c2026; background: #9da3ad; padding: 1px 5px; border-radius: 2px; }
+    .wasm-pill { font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 999px; border: 1px solid #2ae0c6; background: #0f2421; color: #2ae0c6; }
+
+    /* Main 2-column RB-338 Body */
+    .main-grid { display: grid; grid-template-columns: 1fr 188px; gap: 5px; align-items: stretch; }
+    .rows-col { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+
+    /* Authentic 3-column Hardware Row: [PATTERN] [INSTRUMENT] [MIX] */
+    .unit-row {
+      display: grid; grid-template-columns: 112px 1fr 90px; gap: 3px;
+      border: 1.5px solid #101216; border-radius: 4px; background: #181a1f; padding: 2px;
     }
-    button:hover { filter: brightness(1.1); }
-    button.on { background: var(--u-accent, #e44824); color: #111; border-color: transparent; }
-    button.mute.on { background: #e03830; color: #fff; }
-    button.solo.on { background: #f2b428; color: #111; }
-    button.snd { padding: 2px 5px; font-size: 9px; opacity: 0.65; }
-    button.snd.on { opacity: 1; background: #2ae0c6; color: #0c1218; border-color: transparent; }
-    button.snd-gl.on { background: #f472b6; color: #14081e; }
-    .lcd {
-      background: #100c08; border: 2px solid #2b2f36; border-radius: 4px;
-      padding: 3px 9px; font-size: 15px; font-weight: 900; letter-spacing: 0.12em;
-      color: #ff6a28; text-shadow: 0 0 8px rgba(255,106,40,0.75);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.85); font-variant-numeric: tabular-nums;
+    .pat-bay {
+      background: linear-gradient(180deg, #9fa4ad 0%, #7d828b 100%);
+      border: 1px solid #262930; border-radius: 3px; padding: 3px;
+      display: flex; flex-direction: column; gap: 3px;
     }
-    .lcd-sm { font-size: 11px; padding: 3px 7px; color: #ffbe3b; text-shadow: 0 0 6px rgba(255,190,59,0.6); }
-    .deck {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-      gap: 10px; padding: 8px 10px; border-radius: 7px;
-      border: 1px solid var(--u-border, #484f5c); background: rgba(0,0,0,0.06);
+    .bay-hdr-red {
+      background: #c83324; color: #fff; font-size: 9px; font-weight: 900;
+      text-align: center; padding: 1px 3px; border-radius: 2px; letter-spacing: 0.05em;
     }
-    .sends-bar {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
-      padding: 4px 8px; border-radius: 5px; background: rgba(0,0,0,0.16);
-      border: 1px solid var(--u-border, #484f5c);
+    .bay-hdr-green {
+      background: #4fa832; color: #fff; font-size: 9px; font-weight: 900;
+      text-align: center; padding: 1px 3px; border-radius: 2px; letter-spacing: 0.05em;
     }
-    .sends-lbl { font-size: 9px; font-weight: 900; letter-spacing: 0.08em; color: var(--u-muted, #8e96a4); margin-right: 4px; }
-    .knobs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .knob-wrap { display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: ns-resize; touch-action: none; }
-    .lbl { font-size: 9px; font-weight: 800; letter-spacing: 0.06em; color: var(--u-muted, #555c66); }
-    .val { font-size: 9px; font-weight: 700; color: var(--u-text, #1a1e24); font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; }
-    .seq-scroll { overflow-x: auto; padding-bottom: 2px; }
-    .seq-grid { display: grid; grid-template-columns: repeat(16, minmax(38px, 1fr)); gap: 3px; min-width: 640px; }
-    .step-col { background: rgba(0,0,0,0.14); border: 1px solid var(--u-border, #767c86); border-radius: 4px; padding: 3px 2px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-    .step-col.beat { border-color: #20242a; background: rgba(0,0,0,0.22); }
-    .step-col.playhead { outline: 2px solid #ff4824; outline-offset: -1px; }
-    .note-btn { width: 100%; padding: 1px 0; font-size: 9px; border: 0; background: transparent; color: var(--u-text, #1a1e24); }
-    .gate-btn { width: 100%; height: 22px; border-radius: 3px; border: 1px solid #30343c; background: #2c3038; color: #c4cad4; font-size: 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; }
-    .gate-btn.on { background: #1e2126; color: #fff; }
-    .led-bar { width: 12px; height: 4px; border-radius: 2px; background: #441816; }
-    .gate-btn.on .led-bar { background: #ff3c24; box-shadow: 0 0 6px #ff3c24; }
-    .flag-row { display: flex; gap: 2px; width: 100%; }
-    .flag-btn { flex: 1; padding: 1px 0; font-size: 8px; border-radius: 2px; border: 1px solid transparent; background: rgba(0,0,0,0.12); color: var(--u-muted, #444); }
-    .flag-btn.on { background: #e44824; color: #fff; border-color: #111; }
-    .drum-row { display: grid; grid-template-columns: 36px repeat(16, minmax(30px, 1fr)); gap: 3px; align-items: center; min-width: 610px; }
-    .drum-lbl { font-size: 10px; font-weight: 900; letter-spacing: 0.04em; color: var(--u-text, #eee); }
-    .pad808 { height: 22px; border-radius: 3px; border: 1px solid #121214; padding: 0; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.35); }
-    .pad808.q0 { background: #d63228; } .pad808.q1 { background: #ec7a24; } .pad808.q2 { background: #eec62e; } .pad808.q3 { background: #eceae0; }
-    .pad808 .dot { width: 8px; height: 4px; border-radius: 2px; background: rgba(30,10,8,0.45); }
-    .pad808.on .dot { background: #ff1e14; box-shadow: 0 0 7px #ff1e14, 0 0 2px #fff; }
-    .pad909 { height: 22px; border-radius: 3px; border: 1px solid #56544e; padding: 0; background: #d8d5cc; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.55); }
-    .pad909.beat { background: #c8c4b8; }
-    .pad909 .dot { width: 10px; height: 4px; border-radius: 2px; background: #4c2818; }
-    .pad909.on { background: #f28a38; border-color: #a84214; }
-    .pad909.on .dot { background: #ff3814; box-shadow: 0 0 7px #ff3814; }
-    .pad808.playhead, .pad909.playhead { outline: 2px solid #fff; outline-offset: -1px; }
-    .bank-btn { min-width: 28px; padding: 3px 5px; }
-    .chain-chip { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 3px; background: #22262e; border: 1px solid #484f5c; color: #e8ecf2; cursor: pointer; }
-    .chain-chip.cur { background: #ff6a28; color: #111; border-color: #fff; }
-    .glitch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; flex: 1; min-width: 280px; }
-    .gpad {
-      height: 44px; border-radius: 7px; border: 1px solid #4e3468; background: #1e1628; color: #f5d0fe;
-      font-size: 10px; font-weight: 900; letter-spacing: 0.06em; touch-action: none;
-      display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    .bay-hdr-cyan {
+      background: #2f8ea8; color: #fff; font-size: 9px; font-weight: 900;
+      text-align: center; padding: 1px 3px; border-radius: 2px; letter-spacing: 0.05em;
     }
-    .gpad.down { background: #f472b6; color: #16081f; border-color: #fff; box-shadow: 0 0 12px rgba(244,114,182,0.8); }
-    .pcf-bars { display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; height: 52px; padding: 5px; border-radius: 5px; border: 1px solid #2b2f36; background: #101216; align-items: end; }
-    .pcf-col { height: 100%; display: flex; align-items: flex-end; background: #1e2127; border: 1px solid transparent; padding: 0; border-radius: 2px; overflow: hidden; cursor: ns-resize; }
-    .pcf-col.playhead { border-color: #fff; }
-    .pcf-fill { width: 100%; background: #f5a623; }
-    .meter-box { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 5px; border: 1px solid #363b44; background: #101216; }
-    .hint { font-size: 10px; color: #8e96a4; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 2px 4px; }
-    .unit.collapsed > :not(.unit-head) { display: none !important; }
-    .unit.collapsed .unit-head { border-bottom: 0; padding-bottom: 0; }
-    .collapse-btn { width: 20px; height: 20px; padding: 0; font-size: 11px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; border-radius: 3px; }
-    .needle-vu { border-radius: 4px; border: 1px solid #6b5836; background: #f3e6c4; display: block; box-shadow: inset 0 2px 6px rgba(0,0,0,0.45); }
-    .xy-wrap { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-    .xy-pad { border-radius: 6px; border: 1px solid #484f5c; background: #101216; cursor: crosshair; touch-action: none; display: block; }
-    .mini-keys { display: flex; gap: 2px; align-items: flex-end; }
-    .mkey { width: 20px; height: 26px; padding: 0; font-size: 8px; border-radius: 2px 2px 4px 4px; background: #e8ecf2; color: #1a1e24; border: 1px solid #30343c; }
-    .mkey.blk { width: 15px; height: 18px; background: #181a1f; color: #e8ecf2; margin: 0 -4px 8px -4px; z-index: 2; }
+    .pat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+    .p-btn {
+      font-family: inherit; font-size: 9px; font-weight: 800; padding: 3px 0;
+      border: 1px solid #2c3038; border-radius: 2px; cursor: pointer;
+      background: #c9cdd4; color: #1a1d22; text-align: center;
+    }
+    .p-btn.on { background: #e8f4ff; box-shadow: inset 0 0 0 1.5px #2d8df5; color: #0a2a52; }
+    .p-btn.bank-on { background: #e2432f; color: #fff; border-color: #6e160d; }
+    .len-row { display: flex; align-items: center; justify-content: space-between; gap: 2px; margin-top: auto; }
+    .len-row .led-box { min-width: 28px; font-size: 11px; padding: 1px 3px; }
+
+    /* Center Faceplates */
+    .face-303 {
+      background: linear-gradient(180deg, #cfd3d9 0%, #b5bac2 65%, #a1a7b0 100%);
+      border: 1px solid #2e3239; border-radius: 3px; padding: 5px 7px; color: #16181c;
+      display: flex; flex-direction: column; gap: 5px; min-width: 0;
+    }
+    .face-808 {
+      background: linear-gradient(180deg, #2e2c2a 0%, #201e1c 100%);
+      border: 1px solid #121110; border-radius: 3px; padding: 5px 7px; color: #f0ece4;
+      display: flex; flex-direction: column; gap: 5px; min-width: 0;
+    }
+    .face-909 {
+      background: linear-gradient(180deg, #cbc9c2 0%, #b5b2a8 100%);
+      border: 1px solid #3c3a34; border-radius: 3px; padding: 5px 7px; color: #1e1d1a;
+      display: flex; flex-direction: column; gap: 5px; min-width: 0;
+    }
+    .face-chord {
+      background: linear-gradient(180deg, #1e2430 0%, #151922 100%);
+      border: 1px solid #314059; border-radius: 3px; padding: 6px 8px; color: #e2ecf8;
+      display: flex; flex-direction: column; gap: 5px; min-width: 0;
+    }
+    .top-knobs { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+    .knob-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .k-wrap { display: flex; flex-direction: column; align-items: center; cursor: ns-resize; touch-action: none; }
+    .k-lbl { font-size: 8px; font-weight: 900; letter-spacing: 0.03em; margin-top: 1px; }
+    .k-val { font-size: 8px; opacity: 0.8; }
+    .wave-sw { display: flex; gap: 2px; align-items: center; background: #262930; padding: 2px; border-radius: 3px; }
+    .wave-sw button {
+      font-family: inherit; font-size: 9px; font-weight: 800; padding: 2px 5px; border: 0; border-radius: 2px;
+      background: transparent; color: #9ea5b0; cursor: pointer;
+    }
+    .wave-sw button.on { background: #e86b24; color: #fff; }
+    .unit-badge { font-size: 10px; font-weight: 900; letter-spacing: 0.05em; opacity: 0.9; }
+
+    /* TB-303 16-step row with note/accent/slide */
+    .steps-303 { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; }
+    .st303 {
+      background: rgba(0,0,0,0.08); border: 1px solid rgba(0,0,0,0.22); border-radius: 2px;
+      padding: 2px 1px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .st303.playhead { box-shadow: inset 0 0 0 2px #ff3824; }
+    .st-led { width: 10px; height: 4px; border-radius: 1px; background: #3b1814; border: 0; padding: 0; cursor: pointer; }
+    .st-led.on { background: #ff2a18; box-shadow: 0 0 5px #ff2a18; }
+    .st-key {
+      width: 100%; font-family: inherit; font-size: 8px; font-weight: 800;
+      padding: 3px 0; border: 1px solid #444a54; border-radius: 2px; cursor: pointer;
+      background: #f0f2f5; color: #16181c;
+    }
+    .st-key.on { background: #262b33; color: #ff6a28; }
+    .st-flags { display: flex; gap: 1px; width: 100%; }
+    .st-flags button {
+      flex: 1; font-size: 7px; font-weight: 900; padding: 1px 0; border: 0; border-radius: 1px;
+      background: rgba(0,0,0,0.18); color: #222; cursor: pointer;
+    }
+    .st-flags button.ac-on { background: #e03a2a; color: #fff; }
+    .st-flags button.sl-on { background: #2d8df5; color: #fff; }
+
+    /* TR-808 & TR-909 voice tabs + 16-step buttons */
+    .voice-tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+    .v-tab {
+      font-family: inherit; font-size: 9px; font-weight: 900; padding: 2px 6px;
+      border: 1px solid #3a3e46; border-radius: 2px; cursor: pointer;
+      background: #363430; color: #ddd6c8;
+    }
+    .v-tab.on { background: #f28c28; color: #120b00; border-color: #ffbd70; }
+    .face-909 .v-tab { background: #d8d5cc; color: #262420; border-color: #706d64; }
+    .face-909 .v-tab.on { background: #e86b24; color: #fff; border-color: #6b2a08; }
+    .drum-steps { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; }
+    .d-pad {
+      height: 30px; border: 1px solid #16181c; border-radius: 3px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+      padding-top: 3px; gap: 2px; font-size: 8px; font-weight: 900; color: #18181a;
+    }
+    .d-pad.playhead { outline: 2px solid #fff; outline-offset: -1px; }
+    .d-pad .st-led { width: 12px; height: 4px; }
+    .d-pad-909 { background: linear-gradient(180deg, #dfdcd3 0%, #c6c3b9 100%); }
+    .d-pad-909.on { background: linear-gradient(180deg, #f59b4c 0%, #d96b1f 100%); color: #fff; }
+
+    /* Right MIX Strip per row */
+    .mix-strip {
+      background: linear-gradient(180deg, #747a84 0%, #5a6069 100%);
+      border: 1px solid #1f2228; border-radius: 3px; padding: 3px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; color: #111;
+    }
+    .mix-knobs { display: flex; gap: 4px; justify-content: center; }
+    .fx-toggle {
+      width: 100%; font-family: inherit; font-size: 8px; font-weight: 900;
+      padding: 2px 0; border: 1px solid #22262c; border-radius: 2px; cursor: pointer;
+      background: #b8bec7; color: #1f2228;
+    }
+    .fx-toggle.on { background: #d6f1ff; color: #053d56; box-shadow: inset 0 0 0 1px #1da1c4; }
+    .fx-toggle.comp-on { background: #ffe4a3; color: #4d2e00; }
+
+    /* Far-Right Master FX Rack */
+    .master-col {
+      background: linear-gradient(180deg, #565c66 0%, #3d424a 100%);
+      border: 1.5px solid #101216; border-radius: 4px; padding: 4px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .fx-card {
+      background: #484d57; border: 1px solid #1b1e24; border-radius: 3px; padding: 4px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .fx-row { display: flex; align-items: center; justify-content: space-around; gap: 4px; }
+    .master-meters { display: flex; align-items: center; justify-content: space-around; gap: 6px; padding: 2px 0; }
+    .pcf-mini { display: grid; grid-template-columns: repeat(16, 1fr); gap: 1px; height: 28px; align-items: end; background: #14171c; padding: 2px; border-radius: 2px; }
+    .pcf-mini button {
+      width: 100%; border: 0; background: #2aa7c4; border-radius: 1px 1px 0 0; padding: 0; cursor: pointer;
+    }
+    .pcf-mini button.ph { background: #ff6a28; }
+
+    /* Chord Machine Controls */
+    .cm-bar { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .cm-bar select {
+      font-family: inherit; font-size: 9px; font-weight: 800;
+      padding: 2px 4px; border-radius: 2px; border: 1px solid #3c4f6b;
+      background: #101620; color: #dbeafe;
+    }
+    .chord-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+    .c-slot {
+      background: #101620; border: 1px solid #2b3c54; border-radius: 3px; padding: 3px;
+      display: flex; flex-direction: column; gap: 2px; align-items: stretch;
+    }
+    .c-slot.on { border-color: #2ae0c6; background: #12232c; }
+    .c-slot.playhead { box-shadow: inset 0 0 0 2px #ff6a28; }
+    .c-slot button {
+      font-family: inherit; font-size: 9px; font-weight: 900; padding: 2px 0;
+      border: 0; border-radius: 2px; background: #223147; color: #bcd4f0; cursor: pointer;
+    }
+    .c-slot.on button.trig { background: #2ae0c6; color: #05221e; }
+    .c-slot select { font-size: 8px; padding: 1px; background: #0c1118; color: #e2ecf8; border: 1px solid #28364a; }
+    @media (max-width: 960px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .unit-row { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <div class="rack">
-    <!-- TRANSPORT & SONG/PATTERN -->
-    <section class="unit unit-dark" id="transportUnit">
-      <div class="unit-head">
-        <div class="title-grp">
-          <span class="screw"></span>
-          <canvas id="beatLed" width="14" height="14"></canvas>
-          <span>REBIRTH RB-338 + GLITCH FX // SINTER KIT BLOOD</span>
-          <span id="wasmBadge" class="model-tag tag-fx">WASM: CHECKING...</span>
-        </div>
-        <div class="row">
-          <select id="rackTheme" aria-label="Rack Theme"></select>
-          <button id="modePatBtn" class="on">PAT</button>
-          <button id="modeSongBtn">SONG</button>
-          <button id="dubPresetBtn" style="border-color:#2ae0c6;color:#2ae0c6;">DUB 140</button>
-          <button id="expAllBtn" title="Expandir todos los aparatos">ALL ▾</button>
-          <button id="colAllBtn" title="Colapsar todos los aparatos">ALL ▸</button>
-          <button id="playBtn" class="on">▶ PLAY</button>
-          <button id="stopBtn">■ STOP</button>
-          <span id="bpmLcd" class="lcd">128.0</span>
-          <span id="stepLcd" class="lcd lcd-sm">A1 · 01/16</span>
-        </div>
+  <div class="chassis">
+    <!-- Top ReBirth RB-338 Transport Bar -->
+    <div class="transport">
+      <div class="t-grp">
+        <span class="t-lbl">SHUFFLE</span>
+        <input id="shuffleRange" type="range" min="0" max="50" value="14" style="width:62px;" />
+        <span class="t-lbl">TEMPO</span>
+        <button class="sq-btn" id="bpmDec">−</button>
+        <span class="led-box" id="bpmLcd">128</span>
+        <button class="sq-btn" id="bpmInc">+</button>
       </div>
-      <div class="deck">
-        <div class="knobs" id="transportKnobs"></div>
-        <div class="row" style="flex:1;min-width:220px;justify-content:center;">
-          <span class="lbl" style="color:#a8b0bc;">BANK</span>
-          <div id="bankBtns" class="row"></div>
-          <button id="copyPatBtn">CPY</button>
-          <button id="pastePatBtn">PST</button>
-          <button id="exportBtn">EXP</button>
-          <button id="importBtn">IMP</button>
-        </div>
-        <div class="meter-box">
-          <canvas id="needleVu" class="needle-vu" width="70" height="44" title="VU Analógico L"></canvas>
-          <canvas id="needleVuR" class="needle-vu" width="70" height="44" title="VU Analógico R"></canvas>
-          <canvas id="specCanvas" width="76" height="44" style="display:block;border-radius:3px;border:1px solid #2b2f36;" title="Spectrum Analyzer"></canvas>
-          <canvas id="scopeCanvas" width="90" height="44" style="display:block;border-radius:3px;border:1px solid #2b2f36;" title="Oscilloscope"></canvas>
-          <canvas id="vuL" width="12" height="44"></canvas>
-          <canvas id="vuR" width="12" height="44"></canvas>
-        </div>
+      <div class="t-grp">
+        <button class="sq-btn amber-on" id="modePat">PATTERN</button>
+        <button class="sq-btn" id="modeSong">SONG</button>
+        <canvas id="beatLed" width="12" height="12"></canvas>
+        <button class="sq-btn play-on" id="playBtn">▶</button>
+        <button class="sq-btn" id="rewBtn">◀◀</button>
+        <button class="sq-btn" id="stopBtn">■</button>
+        <span class="t-lbl">BAR</span>
+        <span class="led-box" id="barLcd">01</span>
+        <span class="t-lbl">STEP</span>
+        <span class="led-box" id="stepLcd">01</span>
       </div>
-      <div class="row" style="padding-top:4px;border-top:1px solid #2b2f36;">
-        <span class="lbl" style="color:#a8b0bc;">SONG CHAIN</span>
-        <div id="songChainBox" class="row" style="flex:1;"></div>
-        <button id="chainAddBtn">+ BAR</button>
-        <button id="chainClrBtn">CLR</button>
+      <div class="brand">
+        <span class="brand-title">ReBirth RB-338</span>
+        <span class="brand-sub">+ CHORD MACHINE</span>
+        <span class="wasm-pill" id="wasmBadge">BLOOD WASM...</span>
       </div>
-    </section>
+    </div>
 
-    <!-- 2x TB-303 -->
-    <div id="synthsBox" style="display:flex;flex-direction:column;gap:10px;"></div>
-
-    <!-- DX7 6-OP FM / CZ / WAVETABLE / WOBBLE CHORD SYNTH -->
-    <section class="unit unit-dark" id="unitDx7"></section>
-
-    <!-- TR-808 -->
-    <section class="unit unit-dark" id="unit808"></section>
-
-    <!-- TR-909 -->
-    <section class="unit" id="unit909"></section>
-
-    <!-- GLITCH FX LIVE PERFORMANCE RACK -->
-    <section class="unit unit-dark" id="unitGlitch">
-      <div class="unit-head">
-        <div class="title-grp">
-          <span class="screw"></span>
-          <span class="model-tag tag-glitch">GLITCH FX</span>
-          <span>GlitchRack · MASTER INSERT</span>
-          <span style="font-size:10px;color:#b89cc8;">Procesa la mezcla master (multi-pad)</span>
-        </div>
-        <div class="row" id="glitchDivs"></div>
+    <!-- Main 2-Column Body: 4 RB-338 Units + Chord Machine | Right Master Rack -->
+    <div class="main-grid">
+      <div class="rows-col">
+        <div id="rowTb1"></div>
+        <div id="rowTb2"></div>
+        <div id="row808"></div>
+        <div id="row909"></div>
+        <div id="rowChord"></div>
       </div>
-      <div class="deck">
-        <div class="glitch-grid" id="glitchPads"></div>
-        <div class="knobs" id="glitchKnobs"></div>
-      </div>
-    </section>
 
-    <!-- MASTER FX + PCF -->
-    <section class="unit unit-dark" id="unitFx">
-      <div class="unit-head">
-        <div class="title-grp">
-          <span class="screw"></span>
-          <span class="model-tag tag-fx">MASTER FX</span>
-          <span>MasterRack</span>
-          <span style="font-size:10px;color:#8e96a4;">Buses independientes por instrumento: DIST · PCF · GLITCH · DLY · REV</span>
-        </div>
-        <div class="row" id="fxToggles"></div>
-      </div>
-      <div class="deck">
-        <div class="knobs" id="fxKnobs"></div>
-        <div class="xy-wrap">
-          <canvas id="xyPad" class="xy-pad" width="76" height="58"></canvas>
-          <span class="lbl" style="color:#a8b0bc;">XY CUT×Q</span>
-        </div>
-        <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:4px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="lbl" style="color:#a8b0bc;">PCF // 16-STEP PATTERN CONTROLLED FILTER</span>
-            <select id="pcfMode"><option value="lowpass">LP</option><option value="bandpass">BP</option><option value="highpass">HP</option></select>
+      <!-- Right Vertical Master FX Rack (RB-338 v2.01) -->
+      <div class="master-col">
+        <div class="fx-card">
+          <div class="bay-hdr-green">MASTER</div>
+          <div class="master-meters">
+            <canvas id="vuL" width="14" height="72"></canvas>
+            <canvas id="masterFader" width="28" height="72" style="cursor:ns-resize;"></canvas>
+            <canvas id="vuR" width="14" height="72"></canvas>
           </div>
-          <div id="pcfBars" class="pcf-bars"></div>
+          <div class="fx-row">
+            <canvas id="needleVu" width="76" height="44"></canvas>
+            <canvas id="needleVuR" width="76" height="44"></canvas>
+          </div>
+          <button class="fx-toggle comp-on" id="masterCompBtn">COMP ON</button>
+        </div>
+
+        <div class="fx-card">
+          <div class="bay-hdr-cyan">PCF</div>
+          <div class="fx-row">
+            <button class="sq-btn" id="pcfModeBtn">LP</button>
+            <span class="led-box" id="pcfPatLcd" style="min-width:30px;font-size:11px;">01</span>
+          </div>
+          <div class="pcf-mini" id="pcfBars"></div>
+          <div class="fx-row" id="pcfKnobs"></div>
+        </div>
+
+        <div class="fx-card">
+          <div class="bay-hdr-cyan">DELAY</div>
+          <div class="fx-row">
+            <button class="sq-btn" id="dlyDec">−</button>
+            <span class="led-box" id="dlyStepsLcd" style="min-width:26px;font-size:11px;">3</span>
+            <button class="sq-btn" id="dlyInc">+</button>
+          </div>
+          <div class="fx-row" id="dlyKnobs"></div>
+        </div>
+
+        <div class="fx-card">
+          <div class="bay-hdr-cyan">DIST</div>
+          <div class="fx-row" id="distKnobs"></div>
+        </div>
+
+        <div class="fx-card">
+          <div class="bay-hdr-cyan">COMP</div>
+          <div class="fx-row" id="compKnobs"></div>
+          <canvas id="grVu" width="166" height="12" style="width:100%;height:12px;border-radius:2px;"></canvas>
         </div>
       </div>
-    </section>
-
-    <div class="hint">
-      <span>Sends por instrumento (DIST/PCF/GLITCH/DLY/REV) · Knobs: ↑↓ · Shift = fino · Doble clic = reset · Espacio = Play/Stop</span>
-      <span><code>pkg/sinter_dsp/glitch_fx.blood</code> · <code>pkg/sinter_engine/rebirth_rack.blood</code></span>
     </div>
   </div>
 
   <script>
-    // ---------- Themes ----------
-    const RACK_THEMES = {
-      rebirth_classic: { label: 'RB-338 Classic', bg: '#101216', tBg: '#1c1f25', tSurf: '#262a32', tBord: '#484f5c', tText: '#e8ecf2', tAcc: '#ff6a28', sBg: '#c6cad0', sSurf: '#dadee2', sBord: '#767c86', sText: '#1a1e24', sMuted: '#4e545e', sAcc: '#e44824' },
-      studio_dark:     { label: 'studio_dark', bg: '#0d0f12', tBg: '#14161a', tSurf: '#1e2127', tBord: '#363b44', tText: '#e8ecf2', tAcc: '#f5a623', sBg: '#14161a', sSurf: '#1e2127', sBord: '#363b44', sText: '#e8ecf2', sMuted: '#8e96a4', sAcc: '#f5a623' },
-      classic_synth:   { label: 'classic_synth', bg: '#12161a', tBg: '#1a1e24', tSurf: '#262c34', tBord: '#4a5462', tText: '#f2eee0', tAcc: '#38c4e8', sBg: '#1a1e24', sSurf: '#262c34', sBord: '#4a5462', sText: '#f2eee0', sMuted: '#a4a8ae', sAcc: '#38c4e8' },
-      orbital_poly:    { label: 'orbital_poly', bg: '#0a0d16', tBg: '#0e121c', tSurf: '#161c2c', tBord: '#344466', tText: '#e6f0ff', tAcc: '#2ae0c6', sBg: '#0e121c', sSurf: '#161c2c', sBord: '#344466', sText: '#e6f0ff', sMuted: '#8698b8', sAcc: '#2ae0c6' },
-    };
-    const TR808_PAL = { chassis: '#18181a', surface: '#222226', border: '#44444a', text: '#f2eee4', muted: '#a8a49c', accent: '#f47620' };
-    const TR909_PAL = { chassis: '#b8b6ae', surface: '#ceccc4', border: '#6c6a62', text: '#1c1c1a', muted: '#54524c', accent: '#e86624' };
-    const GLITCH_PAL = { chassis: '#140f1e', surface: '#1e162e', border: '#4e3468', text: '#f5e8ff', muted: '#b89cc8', accent: '#f472b6' };
-    const DX7_PAL = { chassis: '#0e1918', surface: '#142422', border: '#284e4a', text: '#e2f7f4', muted: '#8abdb6', accent: '#2ae0c6' };
+    // ---------- Data & Authentic RB-338 State ----------
+    const BANKS = ['A', 'B', 'C', 'D'];
+    const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    const mName = (m) => NOTES[m % 12] + (Math.floor(m / 12) - 1);
+    const ROWS_808 = ['BD', 'SD', 'CP', 'LT', 'OH', 'CH', 'CB'];
+    const ROWS_909 = ['BD', 'SD', 'CP', 'LT', 'OH', 'CH'];
+    const DRUM_MIDI = { BD: 36, SD: 38, CP: 39, LT: 41, CH: 42, OH: 46, CB: 56 };
+    const TR808_COLORS = ['#d93829', '#e67824', '#e8c82e', '#edeae2'];
 
-    let curRackTheme = 'rebirth_classic';
-    const RT = () => RACK_THEMES[curRackTheme] || RACK_THEMES.rebirth_classic;
-    const KNOB_START = 2.3561945, KNOB_SWEEP = 4.712389;
+    const SCALES = [
+      ['Minor', 1], ['Major', 0], ['Harm.Min', 2], ['Dorian', 3], ['Phrygian', 4], ['Pent.Min', 5], ['Chromatic', 6],
+    ];
+    const CHORD_TYPES = [
+      ['Min7', 9], ['Maj7', 8], ['Min', 3], ['Maj', 2], ['Dom7', 10], ['Min9', 13],
+      ['Maj9', 12], ['Dom9', 14], ['Min7b5', 11], ['Dom7b9', 15], ['Dom13', 16],
+      ['Sus4', 7], ['Sus2', 6], ['Dim', 4], ['Power', 1],
+    ];
+    const INVERSIONS = [['ROOT', 0], ['1ST', 1], ['2ND', 2], ['3RD', 3], ['DROP-2', 4], ['OPEN', 5]];
+    const PROG_BANKS = [
+      {
+        name: 'DUB / ACID',
+        chords: [
+          { on: true, root: 48, type: 9 }, { on: false, root: 48, type: 9 },
+          { on: false, root: 44, type: 8 }, { on: false, root: 44, type: 8 },
+          { on: false, root: 41, type: 9 }, { on: true, root: 44, type: 8 },
+          { on: false, root: 43, type: 7 }, { on: false, root: 43, type: 15 },
+        ],
+      },
+      {
+        name: 'NEO-SOUL',
+        chords: [
+          { on: true, root: 53, type: 8 }, { on: false, root: 52, type: 9 },
+          { on: true, root: 50, type: 13 }, { on: false, root: 48, type: 12 },
+          { on: true, root: 59, type: 11 }, { on: false, root: 52, type: 15 },
+          { on: true, root: 57, type: 13 }, { on: false, root: 55, type: 16 },
+        ],
+      },
+      {
+        name: 'JAZZ ii-V-I',
+        chords: [
+          { on: true, root: 50, type: 13 }, { on: false, root: 50, type: 13 },
+          { on: true, root: 55, type: 16 }, { on: false, root: 55, type: 16 },
+          { on: true, root: 48, type: 12 }, { on: false, root: 48, type: 12 },
+          { on: true, root: 57, type: 15 }, { on: false, root: 55, type: 15 },
+        ],
+      },
+      {
+        name: 'DEEP HOUSE',
+        chords: [
+          { on: true, root: 57, type: 13 }, { on: false, root: 57, type: 13 },
+          { on: true, root: 53, type: 12 }, { on: false, root: 53, type: 12 },
+          { on: true, root: 50, type: 13 }, { on: false, root: 50, type: 13 },
+          { on: true, root: 52, type: 9 }, { on: false, root: 55, type: 7 },
+        ],
+      },
+    ];
+
+    const mkAcid = (arr) => arr.map(([a, n, ac, sl]) => ({ active: !!a, note: n, accent: !!ac, slide: !!sl }));
+    const patterns = Array.from({ length: 8 }, (_, i) => ({
+      tb1: i === 0 ? mkAcid([
+        [1,36,1,0],[0,36,0,0],[1,48,0,1],[1,36,0,0],[0,36,0,0],[1,39,0,0],[1,43,1,1],[0,43,0,0],
+        [1,36,1,0],[0,36,0,0],[1,46,0,1],[1,43,0,0],[0,41,0,0],[1,41,1,0],[1,39,0,1],[1,43,0,0],
+      ]) : mkAcid(Array.from({ length: 16 }, (_, s) => [((s * 3 + i) % 5) < 3, 36 + [0,3,5,7,10,12][(s + i) % 6], (s % 4) === 0, (s % 5) === 2])),
+      tb2: i === 0 ? mkAcid([
+        [0,48,0,0],[0,48,0,0],[0,55,0,0],[1,55,0,0],[0,58,0,0],[0,58,0,0],[1,60,0,1],[0,55,0,0],
+        [0,48,0,0],[1,58,0,0],[0,55,0,0],[0,55,0,0],[1,55,1,0],[0,51,0,0],[1,51,0,0],[1,48,0,0],
+      ]) : mkAcid(Array.from({ length: 16 }, (_, s) => [((s + i) % 3) === 0, 48 + [0,3,7,10,12][(s + i) % 5], (s % 6) === 0, (s % 4) === 3])),
+      d808: {
+        BD:[1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0].map(Boolean), SD:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0].map(Boolean),
+        CP:[0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1].map(Boolean), LT:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean),
+        OH:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean), CH:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean),
+        CB:[0,0,0,1,0,0,1,0,0,0,0,1,0,0,0,0].map(Boolean),
+      },
+      d909: {
+        BD:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0].map(Boolean), SD:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean),
+        CP:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0].map(Boolean), LT:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1].map(Boolean),
+        OH:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0].map(Boolean), CH:[1,1,0,1,1,1,0,1,1,1,0,1,1,1,0,1].map(Boolean),
+      },
+      pcf: [1,0.35,0.78,0.22,0.92,0.45,0.7,0.15,1,0.3,0.65,0.95,0.4,0.75,0.5,0.2],
+    }));
+
+    const mkMix = (level = 0.5, pan = 0, delay = 0.2, dist = false, pcf = false, comp = true) => ({ level, pan, delay, dist, pcf, comp });
+    const state = {
+      playing: false, mode: 'PAT', bankIdx: 0, patIdx: 0, step: 0, bar: 1, bpm: 128, shuffle: 14, masterVol: 0.82,
+      masterComp: true, pcfMode: 'LP', pcfFreq: 0.55, pcfQ: 0.45, pcfAmt: 0.7, pcfDec: 0.4,
+      dlySteps: 3, dlyPan: 0.5, dlyFb: 0.42, distAmt: 0.35, distShape: 0.5, compRatio: 0.55, compThres: 0.5,
+      sel808: 'BD', sel909: 'BD',
+      tb: [
+        { wave: 'saw', tune: 0, cutoff: 340, reso: 13.5, envMod: 3400, decay: 0.21, accent: 0.82, mix: mkMix(0.46, -0.15, 0.25, true, true, true) },
+        { wave: 'sq',  tune: 0, cutoff: 520, reso: 10.0, envMod: 2400, decay: 0.16, accent: 0.62, mix: mkMix(0.24,  0.18, 0.38, false, false, true) },
+      ],
+      u808: { kDec: 0.44, tone: 0.55, mix: mkMix(0.54, 0.0, 0.12, false, false, true) },
+      u909: { kDec: 0.30, tone: 0.65, mix: mkMix(0.64, 0.0, 0.10, false, false, true) },
+      chord: {
+        bankIdx: 0, synthMode: 0, algo: 1, scaleLock: true, scaleRoot: 0, scaleId: 1,
+        inversion: 4, fmIndex: 1.8, ratio: 2.0, wobbleHz: 2.13, cutoff: 1280, reso: 4.5, strumMs: 0,
+        mix: mkMix(0.24, 0.0, 0.45, false, false, true),
+        steps: PROG_BANKS[0].chords.map((c) => ({ ...c })),
+      },
+    };
+    const curPat = () => patterns[state.patIdx];
     const knobDrawers = [];
 
-    function setVars(el, p) {
-      el.style.setProperty('--u-chassis', p.chassis); el.style.setProperty('--u-surface', p.surface);
-      el.style.setProperty('--u-border', p.border); el.style.setProperty('--u-text', p.text);
-      el.style.setProperty('--u-muted', p.muted); el.style.setProperty('--u-accent', p.accent);
-    }
-    function applyTheme() {
-      const t = RT(); document.body.style.background = t.bg;
-      const dark = { chassis: t.tBg, surface: t.tSurf, border: t.tBord, text: t.tText, muted: '#9aa2ae', accent: t.tAcc };
-      setVars(document.getElementById('transportUnit'), dark);
-      setVars(document.getElementById('unitFx'), dark);
-      setVars(document.getElementById('unitGlitch'), GLITCH_PAL);
-      setVars(document.getElementById('unitDx7'), DX7_PAL);
-      setVars(document.getElementById('unit808'), TR808_PAL);
-      setVars(document.getElementById('unit909'), TR909_PAL);
-      document.querySelectorAll('.unit-303').forEach((el) => setVars(el, { chassis: t.sBg, surface: t.sSurf, border: t.sBord, text: t.sText, muted: t.sMuted, accent: t.sAcc }));
-      knobDrawers.forEach((fn) => fn());
-    }
+    // ---------- Blood WASM Audio + Vector UI Engine ----------
+    let ctx, outNode, analyser, bloodEx = null, bloodReady = false, bloodLoading = null;
+    const UI_MAX_CMDS = 64, VOICE_MAX_LEN = 24576, BLOCK_LEN = 2048;
+    let wVoiceL = 0, wVoiceR = 0, wCmds = 0, wCols = 0, lastMasterPeak = 0;
+    const activeVoices = [], voiceCache = new Map();
+    const cachePut = (k, v) => { if (voiceCache.size >= 96) voiceCache.delete(voiceCache.keys().next().value); voiceCache.set(k, v); };
 
-    // ---------- Blood WASM Vector Draw-Command Interpreter ----------
-    const UI_MAX_CMDS = 64;
-    let wCmds = 0, wCols = 0, wBands = 0, wScope = 0;
     function hexToRgba(c) {
       if (typeof c === 'number') return c >>> 0;
-      const s = String(c || '#2ae0c6').trim();
+      const s = String(c || '#ff6a28');
       if (s.startsWith('#') && s.length === 7) return ((parseInt(s.slice(1), 16) << 8) | 0xff) >>> 0;
-      if (s.startsWith('#') && s.length === 4) {
-        const r = s[1] + s[1], g = s[2] + s[2], b = s[3] + s[3];
-        return ((parseInt(r + g + b, 16) << 8) | 0xff) >>> 0;
-      }
-      return 0x2ae0c6ff;
+      return 0xff6a28ff;
     }
-    function rgbaCss(u) {
-      return `rgba(${(u >>> 24) & 255},${(u >>> 16) & 255},${(u >>> 8) & 255},${(u & 255) / 255})`;
-    }
-    function execBloodDraw(cv, count, logicalW, logicalH) {
-      const c = cv.getContext('2d');
-      const dpr = logicalW ? (window.devicePixelRatio || 1) : 1;
-      const w = logicalW || cv.width, h = logicalH || cv.height;
-      if (logicalW && (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr))) {
+    function execBloodDraw(cv, count, lw, lh) {
+      const c = cv.getContext('2d'), dpr = lw ? (window.devicePixelRatio || 1) : 1;
+      const w = lw || cv.width, h = lh || cv.height;
+      if (lw && (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr))) {
         cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       }
-      c.setTransform(dpr, 0, 0, dpr, 0, 0);
-      c.clearRect(0, 0, w, h);
+      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       if (!bloodReady || count <= 0) return;
       const cmds = new Float32Array(bloodEx.memory.buffer, wCmds, count * 7);
       const cols = new Uint32Array(bloodEx.memory.buffer, wCols, count);
       c.lineCap = 'round';
       for (let i = 0; i < count; i++) {
-        const b = i * 7, op = cmds[b] | 0;
-        const p0 = cmds[b + 1], p1 = cmds[b + 2], p2 = cmds[b + 3];
-        const p3 = cmds[b + 4], p4 = cmds[b + 5], p5 = cmds[b + 6];
-        const col = rgbaCss(cols[i]);
-        if (op === 1) { c.fillStyle = col; c.fillRect(p0, p1, p2, p3); }
-        else if (op === 2) { c.strokeStyle = col; c.lineWidth = p5 || 1; c.strokeRect(p0, p1, p2, p3); }
-        else if (op === 3) { c.fillStyle = col; c.beginPath(); c.arc(p0, p1, p2, 0, Math.PI * 2); c.fill(); }
-        else if (op === 4) { c.strokeStyle = col; c.lineWidth = p3 || 1; c.beginPath(); c.arc(p0, p1, p2, 0, Math.PI * 2); c.stroke(); }
-        else if (op === 5) { c.strokeStyle = col; c.lineWidth = p5 || 1.5; c.beginPath(); c.arc(p0, p1, p2, p3, p4); c.stroke(); }
-        else if (op === 6) { c.strokeStyle = col; c.lineWidth = p4 || 1.5; c.beginPath(); c.moveTo(p0, p1); c.lineTo(p2, p3); c.stroke(); }
+        const b = i * 7, op = cmds[b] | 0, u = cols[i];
+        const col = `rgba(${(u>>>24)&255},${(u>>>16)&255},${(u>>>8)&255},${(u&255)/255})`;
+        if (op === 1) { c.fillStyle = col; c.fillRect(cmds[b+1], cmds[b+2], cmds[b+3], cmds[b+4]); }
+        else if (op === 2) { c.strokeStyle = col; c.lineWidth = cmds[b+6] || 1; c.strokeRect(cmds[b+1], cmds[b+2], cmds[b+3], cmds[b+4]); }
+        else if (op === 3) { c.fillStyle = col; c.beginPath(); c.arc(cmds[b+1], cmds[b+2], cmds[b+3], 0, Math.PI * 2); c.fill(); }
+        else if (op === 4) { c.strokeStyle = col; c.lineWidth = cmds[b+4] || 1; c.beginPath(); c.arc(cmds[b+1], cmds[b+2], cmds[b+3], 0, Math.PI * 2); c.stroke(); }
+        else if (op === 5) { c.strokeStyle = col; c.lineWidth = cmds[b+6] || 1.5; c.beginPath(); c.arc(cmds[b+1], cmds[b+2], cmds[b+3], cmds[b+4], cmds[b+5]); c.stroke(); }
+        else if (op === 6) { c.strokeStyle = col; c.lineWidth = cmds[b+5] || 1.5; c.beginPath(); c.moveTo(cmds[b+1], cmds[b+2]); c.lineTo(cmds[b+3], cmds[b+4]); c.stroke(); }
       }
     }
-    function drawKnob(cv, norm, accent, isLight) {
-      const sz = Number(cv.dataset.size || 42);
-      if (!bloodReady) return;
-      const n = bloodEx.sinter_ui_knob(
-        norm, sz, hexToRgba(accent),
-        isLight ? 0x262930ff : 0x2b2e36ff,
-        isLight ? 0x00000048 : 0x101216ff,
-        0xf8fafcff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS
-      );
-      execBloodDraw(cv, n, sz, sz);
-    }
-    function makeKnob({ label, size = 40, get, set, fmt, def, accent, isLight = false }) {
-      const w = document.createElement('div'); w.className = 'knob-wrap';
-      const cv = document.createElement('canvas'); cv.dataset.size = String(size); cv.style.width = `${size}px`; cv.style.height = `${size}px`;
-      const l = document.createElement('span'); l.className = 'lbl'; l.textContent = label;
-      const v = document.createElement('span'); v.className = 'val'; w.append(cv, l, v);
-      const draw = () => { const n = Math.max(0, Math.min(1, get())); drawKnob(cv, n, accent || RT().sAcc, isLight); v.textContent = fmt(n); };
+    function makeKnob({ label, size = 32, get, set, fmt, accent = '#ff6a28', cap = '#262930', light = false }) {
+      const w = document.createElement('div'); w.className = 'k-wrap';
+      const cv = document.createElement('canvas'); cv.style.width = `${size}px`; cv.style.height = `${size}px`;
+      const l = document.createElement('span'); l.className = 'k-lbl'; l.textContent = label;
+      const v = document.createElement('span'); v.className = 'k-val';
+      w.append(cv, l, v);
+      const draw = () => {
+        const n = Math.max(0, Math.min(1, get()));
+        v.textContent = fmt ? fmt(n) : `${Math.round(n * 100)}`;
+        if (!bloodReady) return;
+        const cnt = bloodEx.sinter_ui_knob(n, size, hexToRgba(accent), hexToRgba(cap), light ? 0x00000044 : 0x101216ff, 0xf8fafcff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        execBloodDraw(cv, cnt, size, size);
+      };
       knobDrawers.push(draw);
       let drag = false, sy = 0, sn = 0;
       w.onpointerdown = (e) => { drag = true; sy = e.clientY; sn = get(); w.setPointerCapture(e.pointerId); };
-      w.onpointermove = (e) => { if (!drag) return; set(Math.max(0, Math.min(1, sn + ((sy - e.clientY) / 140) * (e.shiftKey ? 0.15 : 1)))); draw(); };
+      w.onpointermove = (e) => { if (!drag) return; set(Math.max(0, Math.min(1, sn + (sy - e.clientY) / 120))); draw(); };
       w.onpointerup = () => { drag = false; };
-      w.ondblclick = () => { set(def); draw(); };
       draw(); return w;
     }
-    function drawLed(cv, on) {
-      if (!bloodReady) return;
-      const n = bloodEx.sinter_ui_led(on ? 1 : 0, 0xff3c24ff, cv.width, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-      execBloodDraw(cv, n);
+    function makeFader(cv, get, set, accent = '#2ae0c6') {
+      const draw = () => {
+        if (!bloodReady) return;
+        const cnt = bloodEx.sinter_ui_fader(get(), cv.width, cv.height, hexToRgba(accent), 0xd4d8e0ff, 0x14171cff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        execBloodDraw(cv, cnt);
+      };
+      knobDrawers.push(draw);
+      let drag = false, sy = 0, sn = 0;
+      cv.onpointerdown = (e) => { drag = true; sy = e.clientY; sn = get(); cv.setPointerCapture(e.pointerId); };
+      cv.onpointermove = (e) => { if (!drag) return; set(Math.max(0, Math.min(1, sn + (sy - e.clientY) / 80))); draw(); };
+      cv.onpointerup = () => { drag = false; };
+      draw();
     }
-    function drawVu(cv, lvl, pk) {
-      if (!bloodReady) return;
-      const n = bloodEx.sinter_ui_led_vu(lvl, pk, cv.width, cv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-      execBloodDraw(cv, n);
-    }
-
-    // ---------- Data ----------
-    const BANKS = ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4'];
-    const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-    const mHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
-    const mName = (m) => NOTES[m % 12] + (Math.floor(m / 12) - 1);
-    const ROWS_808 = ['BD', 'SD', 'CP', 'CH', 'OH', 'CB'];
-    const ROWS_909 = ['BD', 'SD', 'CP', 'LT', 'CH', 'OH'];
-    const GLITCH_LANES = [
-      ['STUTTER', 'retrigger'], ['TAPE STOP', 'tapestop'], ['REVERSO', 'reverser'], ['ESTIRAR', 'stretcher'],
-      ['LOFI', 'lofi'], ['DISTORSIÓN', 'dist'], ['GATER', 'gater'], ['DELAY', 'delay'],
-      ['SHUFFLE', 'shuffler'], ['MODULADOR', 'mod'], ['LP SWEEP', 'lpsweep'], ['HP SWEEP', 'hpsweep'],
-      ['ALEATORIO', 'random'],
-    ];
-    const GLITCH_DIVS = [['1/4', 1.0], ['1/8', 0.5], ['1/16', 0.25], ['1/32', 0.125], ['1/8T', 0.333], ['1/16T', 0.167]];
-
-    const mkAcid = (arr) => arr.map(([a, n, ac, sl]) => ({ active: !!a, note: n, accent: !!ac, slide: !!sl }));
-    const mkRandAcid = (base, seed) => {
-      const sc = [0, 3, 5, 7, 10, 12]; let s = seed;
-      return Array.from({ length: 16 }, () => { s = (s * 1664525 + 1013904223) >>> 0; const r1 = s & 255, r2 = (s >> 8) & 255, r3 = (s >> 16) & 255; return { active: r1 % 100 < 66, note: base + sc[r1 % sc.length], accent: r2 % 100 < 28, slide: r3 % 100 < 22 }; });
-    };
-    const patterns = BANKS.map((name, i) => ({
-      name,
-      tb1: i === 0 ? mkAcid([
-        [1,36,1,0],[0,36,0,0],[1,48,0,1],[1,36,0,0],
-        [0,36,0,0],[1,39,0,0],[1,43,1,1],[0,43,0,0],
-        [1,36,1,0],[0,36,0,0],[1,46,0,1],[1,43,0,0],
-        [0,41,0,0],[1,41,1,0],[1,39,0,1],[1,43,0,0],
-      ]) : mkRandAcid(36, 1337 + i * 919),
-      tb2: i === 0 ? mkAcid([
-        [0,48,0,0],[0,48,0,0],[0,55,0,0],[1,55,0,0],
-        [0,58,0,0],[0,58,0,0],[1,60,0,1],[0,55,0,0],
-        [0,48,0,0],[1,58,0,0],[0,55,0,0],[0,55,0,0],
-        [1,55,1,0],[0,51,0,0],[1,51,0,0],[1,48,0,0],
-      ]) : mkRandAcid(48, 7001 + i * 1231),
-      d808: i === 0 ? {
-        BD:[1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0].map(Boolean),
-        SD:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
-        CP:[0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,1].map(Boolean),
-        CH:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0].map(Boolean),
-        OH:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0].map(Boolean),
-        CB:[0,0,0,1, 0,0,1,0, 0,0,0,1, 0,0,0,0].map(Boolean),
-      } : {
-        BD:[1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,1,0].map(Boolean),
-        SD:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
-        CP:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1].map(Boolean),
-        CH:[1,0,0,1, 1,0,0,1, 1,0,0,1, 1,0,0,1].map(Boolean),
-        OH:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0].map(Boolean),
-        CB:[0,0,0,1, 0,0,0,0, 0,0,1,0, 0,0,0,0].map(Boolean),
-      },
-      d909: i === 0 ? {
-        BD:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0].map(Boolean),
-        SD:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0].map(Boolean),
-        CP:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
-        LT:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,1].map(Boolean),
-        CH:[1,1,0,1, 1,1,0,1, 1,1,0,1, 1,1,0,1].map(Boolean),
-        OH:[0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0].map(Boolean),
-      } : {
-        BD:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0].map(Boolean),
-        SD:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1].map(Boolean),
-        CP:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
-        LT:[0,0,0,1, 0,0,0,0, 0,0,1,0, 0,1,0,0].map(Boolean),
-        CH:[1,0,0,1, 1,0,0,1, 1,0,0,1, 1,0,0,1].map(Boolean),
-        OH:[0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0].map(Boolean),
-      },
-      pcf: [1,0.35,0.78,0.22,0.92,0.45,0.7,0.15,1,0.3,0.65,0.95,0.4,0.75,0.5,0.2],
-    }));
-
-    const mkSends = (d, p, g, dl, r) => ({ dist: d, pcf: p, glitch: g, delay: dl, reverb: r });
-    const mkDrumVoiceSends = (rows) => Object.fromEntries(rows.map((r) => [
-      r,
-      mkSends(
-        r === 'BD' ? 0.1 : 0.0,
-        0.0,
-        (r === 'SD' || r === 'CP' || r === 'CH' || r === 'OH') ? 0.8 : 0.2,
-        (r === 'SD' || r === 'CP' || r === 'CB') ? 0.35 : 0.0,
-        (r === 'SD' || r === 'CP' || r === 'OH') ? 0.28 : 0.05
-      ),
-    ]));
-    const CHORD_QUALITIES = {
-      min7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], min: [0, 3, 7], maj: [0, 4, 7], sus4: [0, 5, 7], sus2: [0, 2, 7], '5': [0, 7, 12],
-    };
-    const QUAL_KEYS = Object.keys(CHORD_QUALITIES);
-    const DUB_MINOR_CHORDS = [
-      { on: true, root: 48, q: 'min7' }, { on: false, root: 48, q: 'min7' },
-      { on: false, root: 44, q: 'maj7' }, { on: false, root: 44, q: 'maj7' },
-      { on: false, root: 41, q: 'min7' }, { on: true, root: 44, q: 'maj7' },
-      { on: false, root: 43, q: 'min' },  { on: false, root: 48, q: '5' },
-    ];
-    const SKANK_CHORDS = [
-      { on: false, root: 48, q: 'min7' }, { on: true, root: 48, q: 'min7' },
-      { on: false, root: 48, q: 'min7' }, { on: true, root: 48, q: 'min7' },
-      { on: false, root: 46, q: 'maj7' }, { on: true, root: 46, q: 'maj7' },
-      { on: false, root: 43, q: 'min' },  { on: true, root: 43, q: 'sus2' },
-    ];
-    const state = {
-      playing: false, mode: 'PAT', bankIdx: 0, step: 0, bpm: 128, swing: 14, masterVol: 0.82,
-      clipboard: null, songChain: [0, 0, 1, 1, 2, 2, 0, 1], songPos: 0,
-      tb: [
-        { tune: 0, wave: 'sawtooth', cutoff: 340, reso: 13.5, envMod: 3400, decay: 0.21, accent: 0.82, level: 0.46, mute: false, solo: false, lastHz: null, sends: mkSends(0.35, 0.8, 0.6, 0.35, 0.2) },
-        { tune: 0, wave: 'square',   cutoff: 520, reso: 10,   envMod: 2400, decay: 0.16, accent: 0.6,  level: 0.22, mute: false, solo: false, lastHz: null, sends: mkSends(0.15, 0.3, 0.8, 0.5, 0.3) },
-      ],
-      dx7: {
-        mode: 'dx7', algo: 'dual', fmIndex: 1.8, ratio: 2.0, wobbleHz: 2.13, cutoff: 1250, reso: 4, decay: 0.38, level: 0.22,
-        mute: false, solo: false, sends: mkSends(0.15, 0.25, 0.7, 0.55, 0.42),
-        chords: DUB_MINOR_CHORDS.map((c) => ({ ...c })),
-      },
-      u808: { kDec: 0.44, tone: 0.55, level: 0.52, mute: false, solo: false, sends: mkSends(0, 0, 0.9, 0.1, 0.12), voiceSends: mkDrumVoiceSends(ROWS_808) },
-      u909: { kDec: 0.30, tone: 0.65, level: 0.62, mute: false, solo: false, sends: mkSends(0.2, 0, 0.85, 0.18, 0.16), voiceSends: mkDrumVoiceSends(ROWS_909) },
-      glitch: { held: new Set(), div: 0.25, tapeMs: 420, bits: 5, drive: 0.6, modHz: 240, delayFb: 0.62, mix: 0.95 },
-      fx: { sat: true, pcf: true, chorus: false, comp: true, delay: true, reverb: true, limiter: true },
-      fxDrive: 0.45, pcfMode: 'lowpass', pcfQ: 3.5, delayMix: 0.55, revMix: 0.5,
-    };
-    const curPat = () => patterns[state.bankIdx];
-    const anySolo = () => state.tb[0].solo || state.tb[1].solo || state.dx7.solo || state.u808.solo || state.u909.solo;
-    const isAudible = (u) => !u.mute && (!anySolo() || u.solo);
-
-    // ---------- 100% Blood WASM Audio Engine (minimal speaker output bridge only) ----------
-    let ctx, outNode, analyser;
-    let bloodEx = null, bloodReady = false, bloodLoading = null;
-    const VOICE_MAX_LEN = 24576;
-    const BLOCK_LEN = 2048;
-    let wVoiceL = 0, wVoiceR = 0, wBlkL = 0, wBlkR = 0;
-    const activeVoices = [];
-    const voiceCache = new Map();
-    function cachePut(key, val) {
-      if (voiceCache.size >= 96) voiceCache.delete(voiceCache.keys().next().value);
-      voiceCache.set(key, val);
-    }
-    let lastMasterPeak = 0;
-    const DRUM_MIDI = { BD: 36, SD: 38, CP: 39, LT: 41, CH: 42, OH: 46, CB: 56 };
-    const GLITCH_BIT = {
-      random: 0, mod: 1, tapestop: 2, retrigger: 3, reverser: 4, stretcher: 5,
-      lofi: 6, dist: 7, gater: 8, delay: 9, shuffler: 10, lpsweep: 11, hpsweep: 12,
-    };
-    const DX7_MODE_ID = { dx7: 0, cz: 1, wt: 2, sub: 3 };
-    const DX7_ALGO_ID = { stack: 0, dual: 1, bass: 2, add: 3 };
-
-    function setWasmBadge(text, ok) {
-      const badge = document.getElementById('wasmBadge');
-      if (!badge) return;
-      badge.textContent = text;
-      if (ok) {
-        badge.style.background = '#102420'; badge.style.color = '#2ae0c6'; badge.style.borderColor = '#2ae0c6';
-      } else {
-        badge.style.background = '#2a1215'; badge.style.color = '#ff7b82'; badge.style.borderColor = '#ff5252';
-      }
-    }
+    const drawLed = (cv, on) => { if (bloodReady) execBloodDraw(cv, bloodEx.sinter_ui_led(on ? 1 : 0, 0xff3c24ff, cv.width, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS)); };
 
     async function ensureWasm() {
       if (bloodReady) return true;
       if (bloodLoading) return bloodLoading;
       bloodLoading = (async () => {
+        const badge = document.getElementById('wasmBadge');
         try {
           const res = await fetch('sinter_engines.wasm');
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const bytes = await res.arrayBuffer();
-          const inst = await WebAssembly.instantiate(bytes, {});
+          const inst = await WebAssembly.instantiate(await res.arrayBuffer(), {});
           const ex = inst.instance.exports;
-          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_drum_render ||
-              !ex.sinter_rebirth_dx7_render || !ex.sinter_rebirth_glitch_process ||
-              !ex.sinter_ui_knob || !ex.sinter_ui_analog_vu) {
-            throw new Error('Faltan exports Audio/UI en sinter_engines.wasm');
-          }
+          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_chord_render) throw new Error('Missing exports');
           bloodEx = ex;
           wVoiceL = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
           wVoiceR = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
-          wBlkL = ex.blood_alloc(BLOCK_LEN * 4, 4);
-          wBlkR = ex.blood_alloc(BLOCK_LEN * 4, 4);
           wCmds = ex.blood_alloc(UI_MAX_CMDS * 7 * 4, 4);
           wCols = ex.blood_alloc(UI_MAX_CMDS * 4, 4);
-          wBands = ex.blood_alloc(12 * 4, 4);
-          wScope = ex.blood_alloc(128 * 4, 4);
           bloodReady = true;
-          setWasmBadge('BLOOD WASM: AUDIO+UI', true);
-          knobDrawers.forEach((fn) => fn());
+          badge.textContent = 'BLOOD WASM: AUDIO+UI';
+          knobDrawers.forEach((f) => f());
           drawLed(document.getElementById('beatLed'), false);
-          drawXyPad();
           return true;
         } catch (err) {
-          setWasmBadge('BLOOD WASM: ERROR', false);
-          const badge = document.getElementById('wasmBadge');
-          if (badge) badge.title = String(err && err.message ? err.message : err);
+          badge.textContent = 'BLOOD WASM: ERROR';
+          badge.style.color = '#ff6b6b'; badge.style.borderColor = '#ff5252';
+          badge.title = String(err);
           return false;
         }
       })();
       return bloodLoading;
     }
-
-    function pushVoice(l, r, meta) {
-      if (activeVoices.length >= 24) activeVoices.shift();
-      activeVoices.push({ l, r, pos: 0, meta: meta || null });
-    }
-
-    function copyWasmStereo(pL, pR, len) {
-      const mem = bloodEx.memory.buffer;
-      return [
-        new Float32Array(mem, pL, len).slice(),
-        new Float32Array(mem, pR, len).slice(),
-      ];
-    }
-
-    function buildGlitchMask() {
-      let mask = 0;
-      state.glitch.held.forEach((id) => {
-        if (GLITCH_BIT[id] !== undefined) mask |= (1 << GLITCH_BIT[id]);
-      });
-      return mask >>> 0;
-    }
-
     function ensureAudio() {
       ensureWasm();
       if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       outNode = ctx.createScriptProcessor(BLOCK_LEN, 0, 2);
       outNode.onaudioprocess = (ev) => {
-        const outL = ev.outputBuffer.getChannelData(0);
-        const outR = ev.outputBuffer.getChannelData(1);
+        const outL = ev.outputBuffer.getChannelData(0), outR = ev.outputBuffer.getChannelData(1);
         const n = outL.length;
         for (let i = 0; i < n; i++) { outL[i] = 0; outR[i] = 0; }
-
-        const mGain = state.masterVol;
+        const mg = state.masterVol;
         for (let v = activeVoices.length - 1; v >= 0; v--) {
-          const voice = activeVoices[v];
-          const avail = voice.l.length - voice.pos;
-          const take = Math.min(n, avail);
-          for (let i = 0; i < take; i++) {
-            outL[i] += voice.l[voice.pos + i] * mGain;
-            outR[i] += voice.r[voice.pos + i] * mGain;
-          }
-          voice.pos += take;
-          if (voice.pos >= voice.l.length) activeVoices.splice(v, 1);
+          const vo = activeVoices[v], take = Math.min(n, vo.l.length - vo.pos);
+          const gl = mg * vo.panL, gr = mg * vo.panR;
+          for (let i = 0; i < take; i++) { outL[i] += vo.l[vo.pos + i] * gl; outR[i] += vo.r[vo.pos + i] * gr; }
+          vo.pos += take;
+          if (vo.pos >= vo.l.length) activeVoices.splice(v, 1);
         }
-
-        // Master Insert Glitch FX processed 100% inside Blood WASM (no JS DSP).
-        if (bloodReady && state.glitch.held.size > 0) {
-          const mask = buildGlitchMask();
-          if (mask !== 0) {
-            const sr = ctx.sampleRate;
-            const bLen = Math.min(BLOCK_LEN, n);
-            const inL = new Float32Array(bloodEx.memory.buffer, wBlkL, bLen);
-            const inR = new Float32Array(bloodEx.memory.buffer, wBlkR, bLen);
-            inL.set(outL.subarray(0, bLen));
-            inR.set(outR.subarray(0, bLen));
-            bloodEx.sinter_rebirth_glitch_process(
-              mask, state.bpm, state.glitch.div, state.glitch.tapeMs,
-              state.glitch.bits, state.glitch.drive, state.glitch.mix,
-              sr, wBlkL, bLen, wBlkR, bLen
-            );
-            const resL = new Float32Array(bloodEx.memory.buffer, wBlkL, bLen);
-            const resR = new Float32Array(bloodEx.memory.buffer, wBlkR, bLen);
-            outL.set(resL);
-            outR.set(resR);
-          }
-        }
-
         let peak = 0;
         for (let i = 0; i < n; i++) {
-          const l = Math.max(-0.98, Math.min(0.98, outL[i]));
-          const r = Math.max(-0.98, Math.min(0.98, outR[i]));
-          outL[i] = l;
-          outR[i] = r;
-          const a = Math.max(Math.abs(l), Math.abs(r));
-          if (a > peak) peak = a;
+          const l = Math.max(-0.98, Math.min(0.98, outL[i])), r = Math.max(-0.98, Math.min(0.98, outR[i]));
+          outL[i] = l; outR[i] = r;
+          peak = Math.max(peak, Math.abs(l), Math.abs(r));
         }
         lastMasterPeak = peak;
       };
-      // Read-only analyser solely for oscilloscope, FFT spectrum & needle VU meters.
-      analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
+      analyser = ctx.createAnalyser(); analyser.fftSize = 256;
       outNode.connect(analyser).connect(ctx.destination);
     }
-
-    function syncFx() {
-      // Parameters are passed directly into Blood WASM on every render/process call.
+    function pushVoice(l, r, mix, meta) {
+      if (activeVoices.length >= 24) activeVoices.shift();
+      const ang = (mix.pan + 1) * 0.25 * Math.PI;
+      activeVoices.push({ l, r, pos: 0, panL: Math.cos(ang), panR: Math.sin(ang), meta: meta || null });
     }
+    const copyStereo = (len) => {
+      const m = bloodEx.memory.buffer;
+      return [new Float32Array(m, wVoiceL, len).slice(), new Float32Array(m, wVoiceR, len).slice()];
+    };
 
-    function trig303(idx, s, _time, sd) {
+    function trig303(idx, s, sd) {
       const cfg = state.tb[idx];
-      if (!bloodReady || !s.active || !isAudible(cfg)) return;
+      if (!bloodReady || !s.active) return;
       const sr = ctx ? ctx.sampleRate : 44100;
       const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * Math.max(sd * 1.15, cfg.decay))));
       const note = Math.max(12, Math.min(108, Math.round(s.note + cfg.tune)));
       const reso = Math.max(0.05, Math.min(0.95, cfg.reso / 18));
-      const key = `303:${idx}:${note}:${s.accent?1:0}:${s.slide?1:0}:${cfg.wave}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.envMod|0}:${cfg.decay.toFixed(2)}:${cfg.level.toFixed(2)}:${len}`;
-      const hit = voiceCache.get(key);
-      if (hit) { pushVoice(hit[0], hit[1]); return; }
-      const got = bloodEx.sinter_rebirth_acid303_render(
-        note, s.accent ? 1 : 0, s.slide ? 1 : 0, cfg.wave === 'square' ? 1 : 0,
-        cfg.cutoff, reso, cfg.envMod, cfg.decay, cfg.level, sr,
-        wVoiceL, len, wVoiceR, len
-      );
-      if (got > 0) {
-        const pair = copyWasmStereo(wVoiceL, wVoiceR, got);
-        cachePut(key, pair);
-        pushVoice(pair[0], pair[1]);
+      const key = `303:${idx}:${note}:${s.accent?1:0}:${s.slide?1:0}:${cfg.wave}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.decay.toFixed(2)}:${cfg.mix.level.toFixed(2)}:${len}`;
+      let pair = voiceCache.get(key);
+      if (!pair) {
+        const got = bloodEx.sinter_rebirth_acid303_render(note, s.accent?1:0, s.slide?1:0, cfg.wave==='sq'?1:0, cfg.cutoff, reso, cfg.envMod, cfg.decay, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
+        if (got <= 0) return;
+        pair = copyStereo(got); cachePut(key, pair);
       }
+      pushVoice(pair[0], pair[1], cfg.mix);
     }
-
-    function trigDx7Chord(chordStep, _time, sd) {
-      const cfg = state.dx7;
-      if (!bloodReady || !chordStep || !chordStep.on || !isAudible(cfg)) return;
-      const sr = ctx ? ctx.sampleRate : 44100;
-      const dur = Math.max(0.18, cfg.decay * 1.1, sd * 1.8);
-      const len = Math.min(14000, Math.max(2048, Math.round(sr * dur)));
-      const mode = DX7_MODE_ID[cfg.mode] ?? 0;
-      const algo = DX7_ALGO_ID[cfg.algo] ?? 1;
-      const root = Math.max(24, Math.min(84, Math.round(chordStep.root)));
-      const reso = Math.max(0.05, Math.min(0.92, cfg.reso / 16));
-      const key = `dx7:${mode}:${algo}:${root}:${cfg.fmIndex.toFixed(2)}:${cfg.ratio.toFixed(2)}:${cfg.wobbleHz.toFixed(2)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.level.toFixed(2)}:${len}`;
-      const hit = voiceCache.get(key);
-      if (hit) { pushVoice(hit[0], hit[1]); return; }
-      const got = bloodEx.sinter_rebirth_dx7_render(
-        mode, algo, root, cfg.fmIndex, cfg.ratio, cfg.wobbleHz,
-        cfg.cutoff, reso, cfg.level, sr, wVoiceL, len, wVoiceR, len
-      );
-      if (got > 0) {
-        const pair = copyWasmStereo(wVoiceL, wVoiceR, got);
-        cachePut(key, pair);
-        pushVoice(pair[0], pair[1]);
-      }
-    }
-
-    function trigDrum(is909, row, _time, cfg) {
-      if (!bloodReady || !isAudible(cfg) || cfg.level <= 0.001) return;
-      const sr = ctx ? ctx.sampleRate : 44100;
-      const kitId = is909 ? 909 : 808;
+    function trigDrum(is909, row, cfg) {
+      if (!bloodReady || cfg.mix.level <= 0.001) return;
+      const sr = ctx ? ctx.sampleRate : 44100, kitId = is909 ? 909 : 808;
       if (row === 'CH') {
         for (let i = activeVoices.length - 1; i >= 0; i--) {
-          const m = activeVoices[i].meta;
-          if (m && m.kitId === kitId && m.row === 'OH') activeVoices.splice(i, 1);
+          const m = activeVoices[i].meta; if (m && m.kitId === kitId && m.row === 'OH') activeVoices.splice(i, 1);
         }
       }
       const dur = row === 'BD' ? Math.max(0.18, cfg.kDec) : (row === 'OH' ? 0.30 : (row === 'CH' ? 0.055 : 0.22));
-      const len = Math.min(VOICE_MAX_LEN, Math.max(1024, Math.round(sr * dur)));
-      const midi = DRUM_MIDI[row] ?? 36;
-      const key = `drm:${kitId}:${midi}:${cfg.kDec.toFixed(2)}:${cfg.tone.toFixed(2)}:${cfg.level.toFixed(2)}:${len}`;
-      const hit = voiceCache.get(key);
-      if (hit) { pushVoice(hit[0], hit[1], { kitId, row }); return; }
-      const got = bloodEx.sinter_rebirth_drum_render(
-        is909 ? 1 : 0, midi, 0.9, cfg.kDec, cfg.tone, cfg.level, sr,
-        wVoiceL, len, wVoiceR, len
-      );
-      if (got > 0) {
-        const pair = copyWasmStereo(wVoiceL, wVoiceR, got);
-        cachePut(key, pair);
-        pushVoice(pair[0], pair[1], { kitId, row });
+      const len = Math.min(VOICE_MAX_LEN, Math.max(1024, Math.round(sr * dur))), midi = DRUM_MIDI[row] ?? 36;
+      const key = `drm:${kitId}:${midi}:${cfg.kDec.toFixed(2)}:${cfg.tone.toFixed(2)}:${cfg.mix.level.toFixed(2)}:${len}`;
+      let pair = voiceCache.get(key);
+      if (!pair) {
+        const got = bloodEx.sinter_rebirth_drum_render(is909?1:0, midi, 0.9, cfg.kDec, cfg.tone, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
+        if (got <= 0) return;
+        pair = copyStereo(got); cachePut(key, pair);
       }
+      pushVoice(pair[0], pair[1], cfg.mix, { kitId, row });
+    }
+    function trigChord(chStep, sd) {
+      const cfg = state.chord;
+      if (!bloodReady || !chStep || !chStep.on) return;
+      const sr = ctx ? ctx.sampleRate : 44100;
+      const len = Math.min(14000, Math.max(2048, Math.round(sr * Math.max(0.2, sd * 2.1))));
+      const reso = Math.max(0.05, Math.min(0.92, cfg.reso / 16));
+      const key = `ch:${cfg.synthMode}:${cfg.algo}:${chStep.root}:${chStep.type}:${cfg.inversion}:${cfg.scaleId}:${cfg.scaleRoot}:${cfg.scaleLock?1:0}:${cfg.fmIndex.toFixed(1)}:${cfg.ratio.toFixed(1)}:${cfg.wobbleHz.toFixed(1)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.mix.level.toFixed(2)}:${len}`;
+      let pair = voiceCache.get(key);
+      if (!pair) {
+        const got = bloodEx.sinter_rebirth_chord_render(cfg.synthMode, cfg.algo, chStep.root, chStep.type, cfg.inversion, cfg.scaleId, cfg.scaleRoot, cfg.scaleLock?1:0, cfg.fmIndex, cfg.ratio, cfg.wobbleHz, cfg.cutoff, reso, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
+        if (got <= 0) return;
+        pair = copyStereo(got); cachePut(key, pair);
+      }
+      pushVoice(pair[0], pair[1], cfg.mix);
     }
 
-    // ---------- Drift-free Sequencer ----------
+    // ---------- Drift-Free RB-338 Sequencer ----------
     let timer = null, nextStepAt = 0;
     function tick() {
       if (!state.playing) return;
       ensureAudio();
       const si = state.step, p = curPat(), sd = (60 / state.bpm) / 4;
-      const sw = (si % 2 === 1) ? sd * (state.swing / 100) * 0.6 : 0;
-      const now = ctx ? ctx.currentTime : 0;
-
-      trig303(0, p.tb1[si], now, sd); trig303(1, p.tb2[si], now, sd);
-      if (p.tb1[si].active && isAudible(state.tb[0])) unitPeaks.tb0 = Math.max(unitPeaks.tb0, p.tb1[si].accent ? 0.98 : 0.72);
-      if (p.tb2[si].active && isAudible(state.tb[1])) unitPeaks.tb1 = Math.max(unitPeaks.tb1, p.tb2[si].accent ? 0.95 : 0.68);
-      if (si % 2 === 0) {
-        const ch = state.dx7.chords[Math.floor(si / 2)];
-        trigDx7Chord(ch, now, sd);
-        if (ch && ch.on && isAudible(state.dx7)) unitPeaks.dx7 = 0.88;
-      }
-      ROWS_808.forEach((r) => {
-        if (p.d808[r][si]) {
-          trigDrum(false, r, now, state.u808);
-          if (isAudible(state.u808)) unitPeaks.u808 = Math.max(unitPeaks.u808, r === 'BD' ? 0.95 : 0.72);
-        }
-      });
-      ROWS_909.forEach((r) => {
-        if (p.d909[r][si]) {
-          trigDrum(true, r, now, state.u909);
-          if (isAudible(state.u909)) unitPeaks.u909 = Math.max(unitPeaks.u909, r === 'BD' ? 0.92 : 0.68);
-        }
-      });
-      if (state.glitch.held.size > 0) unitPeaks.glitch = 0.96;
+      const sw = (si % 2 === 1) ? sd * (state.shuffle / 100) * 0.6 : 0;
+      trig303(0, p.tb1[si], sd); trig303(1, p.tb2[si], sd);
+      if (si % 2 === 0) trigChord(state.chord.steps[Math.floor(si / 2)], sd);
+      ROWS_808.forEach((r) => { if (p.d808[r][si]) trigDrum(false, r, state.u808); });
+      ROWS_909.forEach((r) => { if (p.d909[r][si]) trigDrum(true, r, state.u909); });
       highlight(si);
       state.step = (si + 1) % 16;
-      if (state.step === 0 && state.mode === 'SONG' && state.songChain.length > 0) {
-        state.songPos = (state.songPos + 1) % state.songChain.length;
-        state.bankIdx = state.songChain[state.songPos];
-        renderPatternDependent();
-      }
-      const stepMs = (sd + (si % 2 === 0 ? sw : -sw * 0.2)) * 1000;
-      const tNow = performance.now();
-      nextStepAt = (nextStepAt === 0 || tNow - nextStepAt > 250) ? tNow + stepMs : nextStepAt + stepMs;
+      if (state.step === 0) { state.bar++; if (state.mode === 'SONG') state.patIdx = (state.patIdx + 1) % 4; }
+      const ms = (sd + (si % 2 === 0 ? sw : -sw * 0.2)) * 1000, tNow = performance.now();
+      nextStepAt = (nextStepAt === 0 || tNow - nextStepAt > 250) ? tNow + ms : nextStepAt + ms;
       timer = setTimeout(tick, Math.max(10, nextStepAt - tNow));
     }
-    function start() { if (state.playing) return; ensureAudio(); state.playing = true; nextStepAt = performance.now(); document.getElementById('playBtn').textContent = '⏸ PLAYING'; tick(); }
-    function stop() { state.playing = false; clearTimeout(timer); nextStepAt = 0; state.step = 0; highlight(-1); document.getElementById('playBtn').textContent = '▶ PLAY'; }
+    const start = () => { if (state.playing) return; ensureAudio(); state.playing = true; nextStepAt = performance.now(); document.getElementById('playBtn').textContent = '⏸'; tick(); };
+    const stop = () => { state.playing = false; clearTimeout(timer); nextStepAt = 0; state.step = 0; highlight(-1); document.getElementById('playBtn').textContent = '▶'; };
     function highlight(si) {
-      document.getElementById('stepLcd').textContent = `${BANKS[state.bankIdx]} · ${String(si < 0 ? 1 : si + 1).padStart(2, '0')}/16`;
+      document.getElementById('stepLcd').textContent = String(si < 0 ? 1 : si + 1).padStart(2, '0');
+      document.getElementById('barLcd').textContent = String(state.bar).padStart(2, '0');
       drawLed(document.getElementById('beatLed'), si >= 0 && si % 4 === 0);
       document.querySelectorAll('[data-step]').forEach((el) => el.classList.toggle('playhead', Number(el.dataset.step) === si));
+      document.querySelectorAll('[data-cstep]').forEach((el) => el.classList.toggle('playhead', si >= 0 && Number(el.dataset.cstep) === Math.floor(si / 2)));
     }
 
-    // ---------- Per-instrument Sends Bar ----------
-    function makeSendsBar(unitCfg) {
-      const bar = document.createElement('div'); bar.className = 'sends-bar';
-      const lbl = document.createElement('span'); lbl.className = 'sends-lbl'; lbl.textContent = 'SENDS:';
-      bar.appendChild(lbl);
-      [['dist','DIST',''], ['pcf','PCF',''], ['delay','DLY',''], ['reverb','REV','']].forEach(([k, label, cls]) => {
+    // ---------- Authentic RB-338 Row Builders ----------
+    function makePatBay() {
+      const bay = document.createElement('div'); bay.className = 'pat-bay';
+      bay.innerHTML = `<div class="bay-hdr-red">PATTERN</div>`;
+      const g = document.createElement('div'); g.className = 'pat-grid';
+      for (let i = 0; i < 8; i++) {
+        const b = document.createElement('button'); b.className = 'p-btn' + (i === state.patIdx ? ' on' : ''); b.textContent = String(i + 1);
+        b.onclick = () => { state.patIdx = i; renderAll(); };
+        g.appendChild(b);
+      }
+      BANKS.forEach((bn, i) => {
+        const b = document.createElement('button'); b.className = 'p-btn' + (i === state.bankIdx ? ' bank-on' : ''); b.textContent = bn;
+        b.onclick = () => { state.bankIdx = i; renderAll(); };
+        g.appendChild(b);
+      });
+      bay.appendChild(g);
+      const lr = document.createElement('div'); lr.className = 'len-row';
+      lr.innerHTML = `<span class="t-lbl" style="font-size:8px;">LEN</span><span class="led-box">16</span>`;
+      bay.appendChild(lr);
+      return bay;
+    }
+    function makeMixStrip(mix) {
+      const m = document.createElement('div'); m.className = 'mix-strip';
+      m.innerHTML = `<div class="bay-hdr-green" style="width:100%;">MIX</div>`;
+      const kn = document.createElement('div'); kn.className = 'mix-knobs';
+      kn.append(
+        makeKnob({ label: 'PAN', size: 28, get: () => (mix.pan + 1) / 2, set: (n) => { mix.pan = n * 2 - 1; }, fmt: (n) => n < 0.45 ? 'L' : (n > 0.55 ? 'R' : 'C'), accent: '#2ae0c6' }),
+        makeKnob({ label: 'DLY', size: 28, get: () => mix.delay, set: (n) => { mix.delay = n; }, accent: '#54b8e8' }),
+      );
+      m.appendChild(kn);
+      const f = document.createElement('canvas'); f.width = 28; f.height = 46; f.style.cursor = 'ns-resize';
+      makeFader(f, () => mix.level, (n) => { mix.level = n; }, '#4fa832');
+      m.appendChild(f);
+      [['DIST', 'dist', 'on'], ['PCF', 'pcf', 'on'], ['COMP', 'comp', 'comp-on']].forEach(([lbl, k, cls]) => {
+        const b = document.createElement('button'); b.className = 'fx-toggle' + (mix[k] ? ' ' + cls : ''); b.textContent = lbl;
+        b.onclick = () => { mix[k] = !mix[k]; b.classList.toggle(cls, mix[k]); };
+        m.appendChild(b);
+      });
+      return m;
+    }
+    function render303(id, idx) {
+      const host = document.getElementById(id); host.innerHTML = '';
+      const row = document.createElement('div'); row.className = 'unit-row';
+      const cfg = state.tb[idx], steps = idx === 0 ? curPat().tb1 : curPat().tb2;
+      const face = document.createElement('div'); face.className = 'face-303';
+      const top = document.createElement('div'); top.className = 'top-knobs';
+      const wf = document.createElement('div'); wf.className = 'wave-sw';
+      [['saw', 'SAW'], ['sq', 'SQ']].forEach(([w, lbl]) => {
+        const b = document.createElement('button'); b.className = cfg.wave === w ? 'on' : ''; b.textContent = lbl;
+        b.onclick = () => { cfg.wave = w; render303(id, idx); }; wf.appendChild(b);
+      });
+      const kr = document.createElement('div'); kr.className = 'knob-row';
+      kr.append(
+        makeKnob({ label: 'TUNE', size: 32, get: () => (cfg.tune + 12) / 24, set: (n) => { cfg.tune = Math.round(n * 24 - 12); }, fmt: () => `${cfg.tune}`, light: true }),
+        makeKnob({ label: 'CUTOFF', size: 32, get: () => (cfg.cutoff - 80) / 2520, set: (n) => { cfg.cutoff = 80 + n * 2520; }, fmt: () => `${Math.round(cfg.cutoff)}`, light: true }),
+        makeKnob({ label: 'RESO', size: 32, get: () => cfg.reso / 18, set: (n) => { cfg.reso = n * 18; }, light: true }),
+        makeKnob({ label: 'ENV.MOD', size: 32, get: () => cfg.envMod / 5000, set: (n) => { cfg.envMod = n * 5000; }, light: true }),
+        makeKnob({ label: 'DECAY', size: 32, get: () => (cfg.decay - 0.06) / 0.54, set: (n) => { cfg.decay = 0.06 + n * 0.54; }, fmt: () => `${Math.round(cfg.decay*1000)}`, light: true }),
+        makeKnob({ label: 'ACCENT', size: 32, get: () => cfg.accent, set: (n) => { cfg.accent = n; }, light: true }),
+      );
+      const tag = document.createElement('span'); tag.className = 'unit-badge'; tag.textContent = `TB-303 #${idx + 1}`;
+      top.append(wf, kr, tag);
+      const sg = document.createElement('div'); sg.className = 'steps-303';
+      steps.forEach((s, si) => {
+        const cell = document.createElement('div'); cell.className = 'st303'; cell.dataset.step = String(si);
+        const led = document.createElement('button'); led.className = 'st-led' + (s.active ? ' on' : '');
+        led.onclick = () => { s.active = !s.active; led.classList.toggle('on', s.active); kb.classList.toggle('on', s.active); };
+        const kb = document.createElement('button'); kb.className = 'st-key' + (s.active ? ' on' : ''); kb.textContent = mName(s.note);
+        kb.onclick = () => { s.note = s.note >= 60 ? 36 : s.note + 1; kb.textContent = mName(s.note); };
+        const fl = document.createElement('div'); fl.className = 'st-flags';
+        const ac = document.createElement('button'); ac.className = s.accent ? 'ac-on' : ''; ac.textContent = 'A';
+        ac.onclick = () => { s.accent = !s.accent; ac.classList.toggle('ac-on', s.accent); };
+        const sl = document.createElement('button'); sl.className = s.slide ? 'sl-on' : ''; sl.textContent = 'S';
+        sl.onclick = () => { s.slide = !s.slide; sl.classList.toggle('sl-on', s.slide); };
+        fl.append(ac, sl); cell.append(led, kb, fl); sg.appendChild(cell);
+      });
+      face.append(top, sg);
+      row.append(makePatBay(), face, makeMixStrip(cfg.mix));
+      host.appendChild(row);
+    }
+    function renderDrum(id, is909, rows, cfg, data) {
+      const host = document.getElementById(id); host.innerHTML = '';
+      const row = document.createElement('div'); row.className = 'unit-row';
+      const face = document.createElement('div'); face.className = is909 ? 'face-909' : 'face-808';
+      const selKey = is909 ? 'sel909' : 'sel808';
+      const top = document.createElement('div'); top.className = 'top-knobs';
+      const tabs = document.createElement('div'); tabs.className = 'voice-tabs';
+      rows.forEach((v) => {
+        const b = document.createElement('button'); b.className = 'v-tab' + (state[selKey] === v ? ' on' : ''); b.textContent = v;
+        b.onclick = () => { state[selKey] = v; renderDrum(id, is909, rows, cfg, data); }; tabs.appendChild(b);
+      });
+      const kr = document.createElement('div'); kr.className = 'knob-row';
+      kr.append(
+        makeKnob({ label: 'BD DEC', size: 28, get: () => (cfg.kDec - 0.14) / 0.76, set: (n) => { cfg.kDec = 0.14 + n * 0.76; }, accent: is909 ? '#e86b24' : '#e03a2a', light: is909 }),
+        makeKnob({ label: 'TONE', size: 28, get: () => cfg.tone, set: (n) => { cfg.tone = n; }, accent: is909 ? '#e86b24' : '#e03a2a', light: is909 }),
+      );
+      const tag = document.createElement('span'); tag.className = 'unit-badge'; tag.textContent = is909 ? 'TR-909' : 'TR-808';
+      top.append(tabs, kr, tag);
+      const sg = document.createElement('div'); sg.className = 'drum-steps';
+      const curRow = data[state[selKey]];
+      for (let si = 0; si < 16; si++) {
         const b = document.createElement('button');
-        b.className = `snd ${cls} ${unitCfg.sends[k] > 0.01 ? 'on' : ''}`;
-        b.textContent = `${label} ${Math.round(unitCfg.sends[k] * 100)}%`;
-        b.title = 'Click: alternar 0% / 75% · Shift+Click: ciclar 0/35/70/100%';
-        b.onclick = (e) => {
-          if (e.shiftKey) {
-            const cur = unitCfg.sends[k];
-            unitCfg.sends[k] = cur < 0.1 ? 0.35 : (cur < 0.5 ? 0.7 : (cur < 0.9 ? 1.0 : 0.0));
-          } else {
-            unitCfg.sends[k] = unitCfg.sends[k] > 0.01 ? 0.0 : 0.75;
-          }
-          b.classList.toggle('on', unitCfg.sends[k] > 0.01);
-          b.textContent = `${label} ${Math.round(unitCfg.sends[k] * 100)}%`;
-        };
-        bar.appendChild(b);
-      });
-      return bar;
+        b.className = 'd-pad' + (is909 ? ' d-pad-909' : '') + (curRow[si] ? ' on' : '');
+        b.dataset.step = String(si);
+        if (!is909) b.style.background = TR808_COLORS[Math.floor(si / 4)];
+        const led = document.createElement('span'); led.className = 'st-led' + (curRow[si] ? ' on' : '');
+        const num = document.createElement('span'); num.textContent = String(si + 1);
+        b.append(led, num);
+        b.onclick = () => { curRow[si] = !curRow[si]; b.classList.toggle('on', curRow[si]); led.classList.toggle('on', curRow[si]); };
+        sg.appendChild(b);
+      }
+      face.append(top, sg);
+      row.append(makePatBay(), face, makeMixStrip(cfg.mix));
+      host.appendChild(row);
     }
-
-    // ---------- Renderers ----------
-    function buildTransport() {
-      const tk = document.getElementById('transportKnobs'); tk.innerHTML = '';
-      tk.append(
-        makeKnob({ label: 'BPM', size: 40, get: () => (state.bpm - 80) / 90, set: (n) => { state.bpm = Math.round(80 + n * 90); document.getElementById('bpmLcd').textContent = state.bpm.toFixed(1); syncFx(); }, fmt: () => `${state.bpm}`, def: (132 - 80) / 90, accent: '#ff6a28' }),
-        makeKnob({ label: 'SWING', size: 38, get: () => state.swing / 50, set: (n) => { state.swing = Math.round(n * 50); }, fmt: () => `${state.swing}%`, def: 0.24, accent: '#ff6a28' }),
-        makeKnob({ label: 'MASTER', size: 40, get: () => state.masterVol, set: (n) => { state.masterVol = n; syncFx(); }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.8, accent: '#ffbe3b' }),
+    function renderChordMachine() {
+      const host = document.getElementById('rowChord'); host.innerHTML = '';
+      const cfg = state.chord, row = document.createElement('div'); row.className = 'unit-row';
+      const bay = document.createElement('div'); bay.className = 'pat-bay';
+      bay.innerHTML = `<div class="bay-hdr-cyan">CHORD BANK</div>`;
+      PROG_BANKS.forEach((bn, i) => {
+        const b = document.createElement('button'); b.className = 'p-btn' + (cfg.bankIdx === i ? ' bank-on' : ''); b.textContent = bn.name;
+        b.onclick = () => { cfg.bankIdx = i; cfg.steps = bn.chords.map((c) => ({ ...c })); renderChordMachine(); };
+        bay.appendChild(b);
+      });
+      const face = document.createElement('div'); face.className = 'face-chord';
+      const bar = document.createElement('div'); bar.className = 'cm-bar';
+      const mkSel = (opts, val, onChg) => {
+        const s = document.createElement('select');
+        opts.forEach(([lbl, v]) => { const o = document.createElement('option'); o.value = v; o.textContent = lbl; if (String(v) === String(val)) o.selected = true; s.appendChild(o); });
+        s.onchange = (e) => onChg(e.target.value); return s;
+      };
+      const slBtn = document.createElement('button'); slBtn.className = 'sq-btn' + (cfg.scaleLock ? ' play-on' : ''); slBtn.textContent = cfg.scaleLock ? 'SCALE LOCK: ON' : 'SCALE LOCK: OFF';
+      slBtn.onclick = () => { cfg.scaleLock = !cfg.scaleLock; renderChordMachine(); };
+      bar.append(
+        Object.assign(document.createElement('span'), { className: 'unit-badge', textContent: 'CHORD MACHINE (RACKAI)' }),
+        mkSel([['DX7 FM',0],['CZ PD',1],['WAVETABLE',2],['WOBBLE SUB',3]], cfg.synthMode, (v) => { cfg.synthMode = Number(v); }),
+        mkSel([['STACK',0],['DUAL',1],['BASS',2],['ADD',3]], cfg.algo, (v) => { cfg.algo = Number(v); }),
+        slBtn,
+        mkSel(NOTES.map((n, i) => [n, i]), cfg.scaleRoot, (v) => { cfg.scaleRoot = Number(v); }),
+        mkSel(SCALES, cfg.scaleId, (v) => { cfg.scaleId = Number(v); }),
+        mkSel(INVERSIONS, cfg.inversion, (v) => { cfg.inversion = Number(v); }),
       );
-      const bb = document.getElementById('bankBtns'); bb.innerHTML = '';
-      BANKS.forEach((name, idx) => { const b = document.createElement('button'); b.className = `bank-btn ${idx === state.bankIdx ? 'on' : ''}`; b.textContent = name; b.onclick = () => { state.bankIdx = idx; renderPatternDependent(); }; bb.appendChild(b); });
-      renderSongChain();
-    }
-    function renderSongChain() {
-      const box = document.getElementById('songChainBox'); box.innerHTML = '';
-      state.songChain.forEach((bIdx, pos) => {
-        const c = document.createElement('button'); c.className = `chain-chip ${state.mode === 'SONG' && pos === state.songPos ? 'cur' : ''}`; c.textContent = BANKS[bIdx];
-        c.onclick = () => { state.songChain.splice(pos, 1); if (state.songPos >= state.songChain.length) state.songPos = 0; renderSongChain(); };
-        box.appendChild(c);
-      });
-    }
-    function renderSynths() {
-      const box = document.getElementById('synthsBox'); box.innerHTML = '';
-      [0, 1].forEach((idx) => {
-        const cfg = state.tb[idx], steps = idx === 0 ? curPat().tb1 : curPat().tb2;
-        const unit = document.createElement('section'); unit.className = 'unit unit-303';
-        const head = document.createElement('div'); head.className = 'unit-head';
-        head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag tag-303">TB-303 #${idx + 1}</span><span>Bass Line Acid303</span></div>`;
-        const actions = document.createElement('div'); actions.className = 'row';
-        const wBtn = document.createElement('button'); wBtn.textContent = cfg.wave === 'sawtooth' ? 'SAW' : 'SQR'; wBtn.onclick = () => { cfg.wave = cfg.wave === 'sawtooth' ? 'square' : 'sawtooth'; wBtn.textContent = cfg.wave === 'sawtooth' ? 'SAW' : 'SQR'; };
-        const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
-        const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
-        const rBtn = document.createElement('button'); rBtn.textContent = 'RND'; rBtn.onclick = () => { const next = mkRandAcid(idx === 0 ? 36 : 48, Date.now() & 0xfffffff); if (idx === 0) curPat().tb1 = next; else curPat().tb2 = next; renderSynths(); applyTheme(); attachCollapseButtons(); };
-        const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { steps.forEach((s) => { s.active = false; s.accent = false; s.slide = false; }); renderSynths(); applyTheme(); attachCollapseButtons(); };
-        actions.append(makeSendsBar(cfg), wBtn, rBtn, cBtn, mBtn, sBtn); head.appendChild(actions);
-
-        const deck = document.createElement('div'); deck.className = 'deck';
-        const knobs = document.createElement('div'); knobs.className = 'knobs';
-        const isL = curRackTheme === 'rebirth_classic';
-        knobs.append(
-          makeKnob({ label: 'TUNE', size: 40, get: () => (cfg.tune + 12) / 24, set: (n) => { cfg.tune = Math.round(n * 24 - 12); }, fmt: () => `${cfg.tune >= 0 ? '+' : ''}${cfg.tune}`, def: 0.5, isLight: isL }),
-          makeKnob({ label: 'CUTOFF', size: 42, get: () => (cfg.cutoff - 80) / 2520, set: (n) => { cfg.cutoff = 80 + n * 2520; }, fmt: () => `${Math.round(cfg.cutoff)}Hz`, def: 0.2, isLight: isL }),
-          makeKnob({ label: 'RESO', size: 42, get: () => (cfg.reso - 1) / 17, set: (n) => { cfg.reso = 1 + n * 17; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.65, isLight: isL }),
-          makeKnob({ label: 'ENV MOD', size: 42, get: () => (cfg.envMod - 200) / 5800, set: (n) => { cfg.envMod = 200 + n * 5800; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.5, isLight: isL }),
-          makeKnob({ label: 'DECAY', size: 42, get: () => (cfg.decay - 0.05) / 0.75, set: (n) => { cfg.decay = 0.05 + n * 0.75; }, fmt: () => `${Math.round(cfg.decay * 1000)}ms`, def: 0.23, isLight: isL }),
-          makeKnob({ label: 'ACCENT', size: 42, get: () => cfg.accent, set: (n) => { cfg.accent = n; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.75, isLight: isL }),
-          makeKnob({ label: 'LEVEL', size: 42, get: () => cfg.level / 0.8, set: (n) => { cfg.level = n * 0.8; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.5, isLight: isL }),
-        );
-        deck.appendChild(knobs);
-
-        const scroll = document.createElement('div'); scroll.className = 'seq-scroll';
-        const grid = document.createElement('div'); grid.className = 'seq-grid';
-        steps.forEach((s, si) => {
-          const col = document.createElement('div'); col.className = `step-col ${si % 4 === 0 ? 'beat' : ''}`; col.dataset.step = String(si);
-          const nb = document.createElement('button'); nb.className = 'note-btn'; nb.textContent = mName(s.note);
-          nb.onclick = (e) => { s.note = Math.max(24, Math.min(72, s.note + (e.shiftKey ? -1 : 1))); nb.textContent = mName(s.note); };
-          const gb = document.createElement('button'); gb.className = `gate-btn ${s.active ? 'on' : ''}`; gb.innerHTML = `<span class="led-bar"></span><span>${si + 1}</span>`;
-          gb.onclick = () => { s.active = !s.active; gb.classList.toggle('on', s.active); };
-          const fr = document.createElement('div'); fr.className = 'flag-row';
-          const ab = document.createElement('button'); ab.className = `flag-btn ${s.accent ? 'on' : ''}`; ab.textContent = 'A'; ab.onclick = () => { s.accent = !s.accent; ab.classList.toggle('on', s.accent); };
-          const sb = document.createElement('button'); sb.className = `flag-btn ${s.slide ? 'on' : ''}`; sb.textContent = 'S'; sb.onclick = () => { s.slide = !s.slide; sb.classList.toggle('on', s.slide); };
-          fr.append(ab, sb); col.append(nb, gb, fr); grid.appendChild(col);
-        });
-        scroll.appendChild(grid); unit.append(head, deck, scroll); box.appendChild(unit);
-      });
-    }
-    function renderDx7Unit() {
-      const unit = document.getElementById('unitDx7'); unit.innerHTML = '';
-      const cfg = state.dx7;
-      const head = document.createElement('div'); head.className = 'unit-head';
-      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag tag-dx7">DX7 CHORD FM</span><span>Dubstep / Dub Chord Synthesizer</span></div>`;
-      const act = document.createElement('div'); act.className = 'row';
-
-      const modeSel = document.createElement('select');
-      [['dx7','DX7 6-OP FM'],['cz','CZ PHASE DIST'],['wt','WAVETABLE'],['wobble','WOBBLE SUB']].forEach(([v, lbl]) => {
-        const o = document.createElement('option'); o.value = v; o.textContent = lbl; if (cfg.mode === v) o.selected = true; modeSel.appendChild(o);
-      });
-      modeSel.onchange = (e) => { cfg.mode = e.target.value; };
-
-      const algoSel = document.createElement('select');
-      [['stack','ALG 1 STACK'],['dual','ALG 5 DUAL'],['bass','ALG 16 BASS'],['add','ALG 32 ADD']].forEach(([v, lbl]) => {
-        const o = document.createElement('option'); o.value = v; o.textContent = lbl; if (cfg.algo === v) o.selected = true; algoSel.appendChild(o);
-      });
-      algoSel.onchange = (e) => { cfg.algo = e.target.value; };
-
-      const dubB = document.createElement('button'); dubB.textContent = 'DUB'; dubB.onclick = () => { cfg.chords = DUB_MINOR_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); applyTheme(); attachCollapseButtons(); };
-      const skB = document.createElement('button'); skB.textContent = 'SKANK'; skB.onclick = () => { cfg.chords = SKANK_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); applyTheme(); attachCollapseButtons(); };
-      const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
-      const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
-      act.append(makeSendsBar(cfg), modeSel, algoSel, dubB, skB, mBtn, sBtn);
-      head.appendChild(act);
-
-      const deck = document.createElement('div'); deck.className = 'deck';
-      const knobs = document.createElement('div'); knobs.className = 'knobs';
-      knobs.append(
-        makeKnob({ label: 'RATIO', size: 40, get: () => (cfg.ratio - 0.5) / 5.5, set: (n) => { cfg.ratio = 0.5 + n * 5.5; }, fmt: () => cfg.ratio.toFixed(1), def: 0.27, accent: '#2ae0c6' }),
-        makeKnob({ label: 'FM IDX', size: 40, get: () => cfg.fmIndex / 6, set: (n) => { cfg.fmIndex = n * 6; }, fmt: () => cfg.fmIndex.toFixed(1), def: 0.36, accent: '#2ae0c6' }),
-        makeKnob({ label: 'WOBBLE', size: 40, get: () => (cfg.wobbleHz - 0.5) / 11.5, set: (n) => { cfg.wobbleHz = 0.5 + n * 11.5; }, fmt: () => `${cfg.wobbleHz.toFixed(1)}Hz`, def: 0.36, accent: '#2ae0c6' }),
-        makeKnob({ label: 'CUTOFF', size: 40, get: () => (cfg.cutoff - 120) / 4880, set: (n) => { cfg.cutoff = 120 + n * 4880; }, fmt: () => `${Math.round(cfg.cutoff)}`, def: 0.3, accent: '#2ae0c6' }),
-        makeKnob({ label: 'RESO', size: 40, get: () => cfg.reso / 16, set: (n) => { cfg.reso = n * 16; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.37, accent: '#2ae0c6' }),
-        makeKnob({ label: 'DECAY', size: 40, get: () => (cfg.decay - 0.1) / 1.1, set: (n) => { cfg.decay = 0.1 + n * 1.1; }, fmt: () => `${Math.round(cfg.decay * 1000)}ms`, def: 0.32, accent: '#2ae0c6' }),
-        makeKnob({ label: 'LEVEL', size: 40, get: () => cfg.level / 0.7, set: (n) => { cfg.level = n * 0.7; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.4, accent: '#2ae0c6' }),
+      const kr = document.createElement('div'); kr.className = 'knob-row';
+      kr.append(
+        makeKnob({ label: 'FM IDX', size: 30, get: () => cfg.fmIndex / 6, set: (n) => { cfg.fmIndex = n * 6; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'RATIO', size: 30, get: () => (cfg.ratio - 0.5) / 5.5, set: (n) => { cfg.ratio = 0.5 + n * 5.5; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'WOBBLE', size: 30, get: () => (cfg.wobbleHz - 0.5) / 9.5, set: (n) => { cfg.wobbleHz = 0.5 + n * 9.5; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'CUTOFF', size: 30, get: () => (cfg.cutoff - 120) / 5880, set: (n) => { cfg.cutoff = 120 + n * 5880; }, fmt: () => `${Math.round(cfg.cutoff)}`, accent: '#2ae0c6' }),
+        makeKnob({ label: 'RESO', size: 30, get: () => cfg.reso / 14, set: (n) => { cfg.reso = n * 14; }, accent: '#2ae0c6' }),
       );
-      deck.appendChild(knobs);
-
-      const scroll = document.createElement('div'); scroll.className = 'seq-scroll'; scroll.style.flex = '1';
-      const grid = document.createElement('div'); grid.className = 'chord-grid';
-      cfg.chords.forEach((ch, ci) => {
-        const b = document.createElement('button');
-        b.className = `chord-btn ${ch.on ? 'on' : ''}`;
-        b.dataset.step = String(ci * 2);
-        b.title = 'Click: activar/desactivar · Shift+Click: cambiar acorde';
-        b.innerHTML = `<span>${mName(ch.root)}${ch.q}</span><span class="chord-sub">STEP ${ci + 1}</span>`;
-        b.onclick = (e) => {
-          if (e.shiftKey) {
-            const qi = (QUAL_KEYS.indexOf(ch.q) + 1) % QUAL_KEYS.length;
-            ch.q = QUAL_KEYS[qi];
-            if (qi === 0) ch.root = 36 + ((ch.root - 36 + 2) % 24);
-            b.innerHTML = `<span>${mName(ch.root)}${ch.q}</span><span class="chord-sub">STEP ${ci + 1}</span>`;
-          } else {
-            ch.on = !ch.on;
-            b.classList.toggle('on', ch.on);
-          }
-        };
-        grid.appendChild(b);
+      const cg = document.createElement('div'); cg.className = 'chord-grid';
+      cfg.steps.forEach((st, i) => {
+        const slot = document.createElement('div'); slot.className = 'c-slot' + (st.on ? ' on' : ''); slot.dataset.cstep = String(i);
+        const trig = document.createElement('button'); trig.className = 'trig'; trig.textContent = `${i + 1}: ${mName(st.root)}`;
+        trig.onclick = () => { st.on = !st.on; slot.classList.toggle('on', st.on); if (st.on) { ensureAudio(); trigChord(st, 0.25); } };
+        const rt = mkSel(NOTES.map((n, pc) => [n + '3', 48 + pc]), st.root, (v) => { st.root = Number(v); trig.textContent = `${i + 1}: ${mName(st.root)}`; });
+        const qt = mkSel(CHORD_TYPES, st.type, (v) => { st.type = Number(v); });
+        slot.append(trig, rt, qt); cg.appendChild(slot);
       });
-      scroll.appendChild(grid);
-      deck.appendChild(scroll);
-      unit.append(head, deck);
+      face.append(bar, kr, cg);
+      row.append(bay, face, makeMixStrip(cfg.mix));
+      host.appendChild(row);
     }
-    function renderDrumUnit(elId, is909, rows, cfg, data) {
-      const unit = document.getElementById(elId); unit.innerHTML = '';
-      const head = document.createElement('div'); head.className = 'unit-head';
-      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag ${is909 ? 'tag-909' : 'tag-808'}">${is909 ? 'TR-909' : 'TR-808'}</span><span>Rhythm Composer</span><span style="font-size:9px;opacity:0.75;">(Sends por sonido: D/P/E/R)</span></div>`;
-      const act = document.createElement('div'); act.className = 'row';
-      const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
-      const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
-      const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { rows.forEach((r) => data[r].fill(false)); renderDrumUnit(elId, is909, rows, cfg, data); applyTheme(); attachCollapseButtons(); };
-      act.append(cBtn, mBtn, sBtn); head.appendChild(act);
-
-      const deck = document.createElement('div'); deck.className = 'deck';
-      const knobs = document.createElement('div'); knobs.className = 'knobs';
-      knobs.append(
-        makeKnob({ label: 'K.DEC', size: 40, get: () => (cfg.kDec - 0.1) / 0.9, set: (n) => { cfg.kDec = 0.1 + n * 0.9; }, fmt: (n) => `${Math.round((0.1 + n * 0.9) * 1000)}ms`, def: 0.35, accent: is909 ? '#e86624' : '#f47620', isLight: is909 }),
-        makeKnob({ label: 'TONE', size: 40, get: () => cfg.tone, set: (n) => { cfg.tone = n; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.5, accent: is909 ? '#e86624' : '#f47620', isLight: is909 }),
-        makeKnob({ label: 'LEVEL', size: 40, get: () => cfg.level, set: (n) => { cfg.level = n; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.6, accent: is909 ? '#e86624' : '#f47620', isLight: is909 }),
-      );
-      deck.appendChild(knobs);
-      const scroll = document.createElement('div'); scroll.className = 'seq-scroll'; scroll.style.flex = '1';
-      rows.forEach((r) => {
-        const line = document.createElement('div'); line.className = 'drum-row'; line.style.marginBottom = '3px';
-        line.style.gridTemplateColumns = '32px 96px repeat(16, minmax(24px, 1fr))';
-        const lbl = document.createElement('span'); lbl.className = 'drum-lbl'; lbl.textContent = r; line.appendChild(lbl);
-
-        // Per-drum-voice FX send pills: D=Dist, P=PCF, E=Delay, R=Reverb (Glitch is Master Insert)
-        const vs = cfg.voiceSends[r];
-        const sRow = document.createElement('div'); sRow.style.cssText = 'display:flex;gap:2px;align-items:center;';
-        [['dist','D',''], ['pcf','P',''], ['delay','E',''], ['reverb','R','']].forEach(([k, ch, cls]) => {
-          const sb = document.createElement('button');
-          sb.className = `snd ${cls} ${vs[k] > 0.01 ? 'on' : ''}`;
-          sb.textContent = ch;
-          sb.title = `${r} -> ${k.toUpperCase()} (${Math.round(vs[k] * 100)}%) · Click: alternar`;
-          sb.onclick = () => {
-            vs[k] = vs[k] > 0.01 ? 0.0 : 0.8;
-            sb.classList.toggle('on', vs[k] > 0.01);
-            sb.title = `${r} -> ${k.toUpperCase()} (${Math.round(vs[k] * 100)}%)`;
-          };
-          sRow.appendChild(sb);
-        });
-        line.appendChild(sRow);
-
-        data[r].forEach((on, si) => {
-          const b = document.createElement('button');
-          b.className = is909 ? `pad909 ${si % 4 === 0 ? 'beat' : ''} ${on ? 'on' : ''}` : `pad808 q${Math.floor(si / 4)} ${on ? 'on' : ''}`;
-          b.dataset.step = String(si); b.innerHTML = '<span class="dot"></span>';
-          b.onclick = () => { data[r][si] = !data[r][si]; b.classList.toggle('on', data[r][si]); };
-          line.appendChild(b);
-        });
-        scroll.appendChild(line);
-      });
-      deck.appendChild(scroll); unit.append(head, deck);
-    }
-    function renderGlitchRack() {
-      const divs = document.getElementById('glitchDivs'); divs.innerHTML = '';
-      GLITCH_DIVS.forEach(([label, val]) => {
-        const b = document.createElement('button'); b.className = state.glitch.div === val ? 'on' : ''; b.textContent = label;
-        b.onclick = () => { state.glitch.div = val; [...divs.children].forEach((c, i) => c.classList.toggle('on', GLITCH_DIVS[i][1] === val)); syncFx(); };
-        divs.appendChild(b);
-      });
-      const pads = document.getElementById('glitchPads'); pads.innerHTML = '';
-      GLITCH_LANES.forEach(([label, id]) => {
-        const p = document.createElement('div'); p.className = 'gpad'; p.textContent = label;
-        const down = (e) => {
-          e.preventDefault(); p.setPointerCapture(e.pointerId); p.classList.add('down');
-          if (id === 'random') {
-            const pick = GLITCH_LANES[Math.floor(Math.random() * (GLITCH_LANES.length - 1))][1];
-            p.dataset.randPick = pick; state.glitch.held.add(pick);
-          } else state.glitch.held.add(id);
-          ensureAudio(); syncFx();
-        };
-        const up = () => {
-          p.classList.remove('down');
-          if (id === 'random' && p.dataset.randPick) { state.glitch.held.delete(p.dataset.randPick); delete p.dataset.randPick; }
-          else state.glitch.held.delete(id);
-          syncFx();
-        };
-        p.addEventListener('pointerdown', down); p.addEventListener('pointerup', up); p.addEventListener('pointercancel', up);
-        pads.appendChild(p);
-      });
-      const gk = document.getElementById('glitchKnobs'); gk.innerHTML = '';
-      gk.append(
-        makeKnob({ label: 'TAPE MS', size: 38, get: () => (state.glitch.tapeMs - 50) / 1450, set: (n) => { state.glitch.tapeMs = 50 + n * 1450; syncFx(); }, fmt: () => `${Math.round(state.glitch.tapeMs)}`, def: 0.25, accent: '#f472b6' }),
-        makeKnob({ label: 'LOFI BITS', size: 38, get: () => (state.glitch.bits - 2) / 14, set: (n) => { state.glitch.bits = 2 + n * 14; syncFx(); }, fmt: () => `${state.glitch.bits.toFixed(0)}b`, def: 0.21, accent: '#f472b6' }),
-        makeKnob({ label: 'DRIVE', size: 38, get: () => state.glitch.drive, set: (n) => { state.glitch.drive = n; syncFx(); }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.6, accent: '#f472b6' }),
-        makeKnob({ label: 'DLY FB', size: 38, get: () => state.glitch.delayFb / 0.9, set: (n) => { state.glitch.delayFb = n * 0.9; syncFx(); }, fmt: (n) => `${Math.round(n * 90)}%`, def: 0.68, accent: '#f472b6' }),
-        makeKnob({ label: 'MIX', size: 38, get: () => state.glitch.mix, set: (n) => { state.glitch.mix = n; syncFx(); }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.95, accent: '#f472b6' }),
-      );
-    }
-    function renderFx() {
-      const box = document.getElementById('fxToggles'); box.innerHTML = '';
-      [['sat','DIST'],['pcf','PCF'],['comp','COMP'],['delay','DELAY'],['reverb','REVERB'],['limiter','LIMIT']].forEach(([k, lbl]) => {
-        const b = document.createElement('button'); b.className = state.fx[k] ? 'on' : ''; b.textContent = lbl;
-        b.onclick = () => { state.fx[k] = !state.fx[k]; b.classList.toggle('on', state.fx[k]); syncFx(); }; box.appendChild(b);
-      });
-      const fk = document.getElementById('fxKnobs'); fk.innerHTML = '';
-      fk.append(
-        makeKnob({ label: 'DRIVE', size: 40, get: () => state.fxDrive, set: (n) => { state.fxDrive = n; syncFx(); }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.45, accent: '#f5a623' }),
-        makeKnob({ label: 'PCF Q', size: 40, get: () => (state.pcfQ - 1) / 13, set: (n) => { state.pcfQ = 1 + n * 13; syncFx(); }, fmt: () => state.pcfQ.toFixed(1), def: 0.19, accent: '#f5a623' }),
-        makeKnob({ label: 'DELAY', size: 40, get: () => state.delayMix / 0.9, set: (n) => { state.delayMix = n * 0.9; syncFx(); }, fmt: (n) => `${Math.round(n * 90)}%`, def: 0.6, accent: '#f5a623' }),
-        makeKnob({ label: 'REV', size: 40, get: () => state.revMix / 0.9, set: (n) => { state.revMix = n * 0.9; syncFx(); }, fmt: (n) => `${Math.round(n * 90)}%`, def: 0.55, accent: '#f5a623' }),
-      );
-      renderPcfBars();
-    }
-    function renderPcfBars() {
-      const bars = document.getElementById('pcfBars'); bars.innerHTML = '';
+    function renderPcfMini() {
+      const box = document.getElementById('pcfBars'); box.innerHTML = '';
       curPat().pcf.forEach((v, si) => {
-        const col = document.createElement('button'); col.className = 'pcf-col'; col.dataset.step = String(si);
-        const f = document.createElement('div'); f.className = 'pcf-fill'; f.style.height = `${Math.round(v * 100)}%`;
-        col.appendChild(f);
-        col.onclick = (e) => { const r = col.getBoundingClientRect(); curPat().pcf[si] = Math.max(0.08, Math.min(1, 1 - (e.clientY - r.top) / r.height)); f.style.height = `${Math.round(curPat().pcf[si] * 100)}%`; };
-        bars.appendChild(col);
+        const b = document.createElement('button'); b.style.height = `${Math.round(v * 100)}%`; b.dataset.step = String(si);
+        b.onclick = () => { curPat().pcf[si] = v > 0.7 ? 0.25 : v + 0.22; b.style.height = `${Math.round(curPat().pcf[si] * 100)}%`; };
+        box.appendChild(b);
       });
     }
-    function renderPatternDependent() {
-      document.querySelectorAll('#bankBtns .bank-btn').forEach((b, i) => b.classList.toggle('on', i === state.bankIdx));
-      renderSynths();
-      renderDx7Unit();
-      renderDrumUnit('unit808', false, ROWS_808, state.u808, curPat().d808);
-      renderDrumUnit('unit909', true, ROWS_909, state.u909, curPat().d909);
-      renderPcfBars();
-      renderSongChain();
-      applyTheme();
+    function renderMasterControls() {
+      makeFader(document.getElementById('masterFader'), () => state.masterVol, (n) => { state.masterVol = n; }, '#4fa832');
+      const pk = document.getElementById('pcfKnobs'); pk.innerHTML = '';
+      pk.append(
+        makeKnob({ label: 'FREQ', size: 28, get: () => state.pcfFreq, set: (n) => { state.pcfFreq = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'Q', size: 28, get: () => state.pcfQ, set: (n) => { state.pcfQ = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'AMT', size: 28, get: () => state.pcfAmt, set: (n) => { state.pcfAmt = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'DEC', size: 28, get: () => state.pcfDec, set: (n) => { state.pcfDec = n; }, accent: '#2aa7c4' }),
+      );
+      const dk = document.getElementById('dlyKnobs'); dk.innerHTML = '';
+      dk.append(
+        makeKnob({ label: 'PAN', size: 30, get: () => state.dlyPan, set: (n) => { state.dlyPan = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'F.BACK', size: 30, get: () => state.dlyFb, set: (n) => { state.dlyFb = n; }, accent: '#2aa7c4' }),
+      );
+      const stk = document.getElementById('distKnobs'); stk.innerHTML = '';
+      stk.append(
+        makeKnob({ label: 'AMOUNT', size: 30, get: () => state.distAmt, set: (n) => { state.distAmt = n; }, accent: '#e03a2a' }),
+        makeKnob({ label: 'SHAPE', size: 30, get: () => state.distShape, set: (n) => { state.distShape = n; }, accent: '#e03a2a' }),
+      );
+      const ck = document.getElementById('compKnobs'); ck.innerHTML = '';
+      ck.append(
+        makeKnob({ label: 'RATIO', size: 30, get: () => state.compRatio, set: (n) => { state.compRatio = n; }, accent: '#f29d35' }),
+        makeKnob({ label: 'THRES', size: 30, get: () => state.compThres, set: (n) => { state.compThres = n; }, accent: '#f29d35' }),
+      );
+    }
+    function renderAll() {
+      knobDrawers.length = 0;
+      render303('rowTb1', 0); render303('rowTb2', 1);
+      renderDrum('row808', false, ROWS_808, state.u808, curPat().d808);
+      renderDrum('row909', true, ROWS_909, state.u909, curPat().d909);
+      renderChordMachine();
+      renderPcfMini();
+      renderMasterControls();
       highlight(state.playing ? state.step : -1);
     }
 
-    // ---------- Analog Needle VU, XY Pad, Collapsible Units & Scope ----------
-    const needleVu = document.getElementById('needleVu');
-    function drawNeedleVu(cv, level) {
-      if (!bloodReady) return;
-      const n = bloodEx.sinter_ui_analog_vu(level, cv.width, cv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-      execBloodDraw(cv, n);
-    }
-
-    const xyPad = document.getElementById('xyPad');
-    let xyX = 0.35, xyY = 0.25, xyDrag = false;
-    function drawXyPad() {
-      if (!bloodReady) return;
-      const n = bloodEx.sinter_ui_xy_pad(xyX, xyY, xyPad.width, xyPad.height, 0x2ae0c6ff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-      execBloodDraw(xyPad, n);
-    }
-    function applyXy(e) {
-      const r = xyPad.getBoundingClientRect();
-      xyX = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-      xyY = Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height));
-      state.tb[0].cutoff = 80 + xyX * 2520;
-      state.pcfQ = 1 + xyY * 13;
-      syncFx(); drawXyPad();
-    }
-    xyPad.onpointerdown = (e) => { xyDrag = true; xyPad.setPointerCapture(e.pointerId); applyXy(e); };
-    xyPad.onpointermove = (e) => { if (xyDrag) applyXy(e); };
-    xyPad.onpointerup = () => { xyDrag = false; };
-    drawXyPad();
-
-    const unitPeaks = { tb0: 0, tb1: 0, dx7: 0, u808: 0, u909: 0, glitch: 0, master: 0, gr: 0 };
-    function drawHorizVu(cv, val, isGr = false) {
-      if (!bloodReady) return;
-      const n = bloodEx.sinter_ui_horiz_vu(val, isGr ? 1 : 0, cv.width, cv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-      execBloodDraw(cv, n);
-    }
-    function unitVuKey(el) {
-      if (el.id === 'unitDx7') return 'dx7';
-      if (el.id === 'unit808') return 'u808';
-      if (el.id === 'unit909') return 'u909';
-      if (el.id === 'unitGlitch') return 'glitch';
-      if (el.id === 'unitFx') return 'gr';
-      const tag = el.querySelector('.model-tag');
-      if (tag && tag.textContent.includes('#1')) return 'tb0';
-      if (tag && tag.textContent.includes('#2')) return 'tb1';
-      return null;
-    }
-
-    const collapsedUnits = new Set();
-    function unitKey(el, idx) {
-      if (el.id) return el.id;
-      const tag = el.querySelector('.model-tag');
-      return tag ? tag.textContent.trim() : `unit-${idx}`;
-    }
-    function attachCollapseButtons() {
-      document.querySelectorAll('.unit').forEach((u, idx) => {
-        const head = u.querySelector('.unit-head');
-        const tg = head ? head.querySelector('.title-grp') : null;
-        if (!head || !tg) return;
-        const key = unitKey(u, idx);
-        u.classList.toggle('collapsed', collapsedUnits.has(key));
-        let btn = tg.querySelector('.collapse-btn');
-        if (!btn) {
-          btn = document.createElement('button');
-          btn.className = 'collapse-btn';
-          btn.title = 'Colapsar / expandir aparato';
-          tg.insertBefore(btn, tg.firstChild);
-        }
-        btn.textContent = collapsedUnits.has(key) ? '▸' : '▾';
-        btn.onclick = () => {
-          if (collapsedUnits.has(key)) collapsedUnits.delete(key);
-          else collapsedUnits.add(key);
-          const col = collapsedUnits.has(key);
-          u.classList.toggle('collapsed', col);
-          btn.textContent = col ? '▸' : '▾';
-        };
-        const vk = unitVuKey(u);
-        if (vk && !tg.querySelector('.unit-vu')) {
-          const cv = document.createElement('canvas');
-          cv.className = 'unit-vu';
-          cv.dataset.vuKey = vk;
-          cv.width = 58; cv.height = 10;
-          cv.title = vk === 'gr' ? 'Gain Reduction (Compressor GR)' : `VU ${vk.toUpperCase()}`;
-          cv.style.cssText = 'border-radius:2px;border:1px solid #363b44;margin-left:4px;';
-          tg.appendChild(cv);
-        }
-      });
-    }
-    document.getElementById('expAllBtn').onclick = () => { collapsedUnits.clear(); attachCollapseButtons(); };
-    document.getElementById('colAllBtn').onclick = () => {
-      document.querySelectorAll('.unit').forEach((u, idx) => {
-        if (u.id !== 'transportUnit') collapsedUnits.add(unitKey(u, idx));
-      });
-      attachCollapseButtons();
-    };
-
-    const _origRenderPat = renderPatternDependent;
-    renderPatternDependent = function () { _origRenderPat(); attachCollapseButtons(); };
-
-    const needleVuR = document.getElementById('needleVuR');
-    const specCv = document.getElementById('specCanvas');
-    const freqBuf = new Uint8Array(128);
-    const sc = document.getElementById('scopeCanvas'), vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR'), wb = new Uint8Array(128);
-    let vu = 0, pk = 0, lastAnimMs = 0;
-    function anim(tsMs) {
+    // ---------- Transport & Meter Animation Loop ----------
+    const vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR');
+    const nL = document.getElementById('needleVu'), nR = document.getElementById('needleVuR'), grVu = document.getElementById('grVu');
+    const wb = new Uint8Array(128);
+    let vu = 0, pk = 0, lastMs = 0;
+    function anim(ts) {
       requestAnimationFrame(anim);
-      if (tsMs && tsMs - lastAnimMs < 33) return;
-      lastAnimMs = tsMs || performance.now();
+      if (ts && ts - lastMs < 33) return;
+      lastMs = ts || performance.now();
       let rms = 0;
-      if (analyser && bloodReady) {
+      if (analyser) {
         analyser.getByteTimeDomainData(wb);
-        const sArr = new Float32Array(bloodEx.memory.buffer, wScope, wb.length);
-        for (let i = 0; i < wb.length; i++) {
-          const v = (wb[i] - 128) / 128;
-          sArr[i] = v;
-          rms += v * v;
-        }
+        for (let i = 0; i < wb.length; i++) { const v = (wb[i] - 128) / 128; rms += v * v; }
         rms = Math.sqrt(rms / wb.length);
-        const scN = bloodEx.sinter_ui_scope(wScope, wb.length, sc.width, sc.height, hexToRgba(RT().tAcc), wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-        execBloodDraw(sc, scN);
-
-        analyser.getByteFrequencyData(freqBuf);
-        const bArr = new Float32Array(bloodEx.memory.buffer, wBands, 12);
-        for (let b = 0; b < 12; b++) bArr[b] = freqBuf[b * 3] / 255;
-        const spN = bloodEx.sinter_ui_spectrum(wBands, 12, specCv.width, specCv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-        execBloodDraw(specCv, spN);
-
-        unitPeaks.gr = Math.min(1, Math.max(0, (lastMasterPeak - 0.78) * 4.5));
-      } else if (bloodReady) {
-        const scN = bloodEx.sinter_ui_scope(wScope, 0, sc.width, sc.height, hexToRgba(RT().tAcc), wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-        execBloodDraw(sc, scN);
-        const spN = bloodEx.sinter_ui_spectrum(wBands, 12, specCv.width, specCv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
-        execBloodDraw(specCv, spN);
       }
       const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.84; pk = tgt > pk ? tgt : Math.max(0, pk - 0.012);
-      drawNeedleVu(needleVu, vu);
-      drawNeedleVu(needleVuR, vu * 0.94 + (state.playing ? 0.03 : 0));
-      drawVu(vuL, vu, pk); drawVu(vuR, vu * 0.96, pk * 0.98);
-      // Smooth ballistic decay for every unit header VU
-      ['tb0','tb1','dx7','u808','u909','glitch'].forEach((k) => { unitPeaks[k] *= 0.80; });
-      document.querySelectorAll('canvas.unit-vu').forEach((cv) => {
-        const k = cv.dataset.vuKey;
-        drawHorizVu(cv, unitPeaks[k] || 0, k === 'gr');
-      });
+      if (bloodReady) {
+        execBloodDraw(vuL, bloodEx.sinter_ui_led_vu(vu, pk, vuL.width, vuL.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
+        execBloodDraw(vuR, bloodEx.sinter_ui_led_vu(vu * 0.96, pk * 0.98, vuR.width, vuR.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
+        execBloodDraw(nL, bloodEx.sinter_ui_analog_vu(vu, nL.width, nL.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
+        execBloodDraw(nR, bloodEx.sinter_ui_analog_vu(vu * 0.94, nR.width, nR.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
+        const gr = Math.min(1, Math.max(0, (lastMasterPeak - 0.72) * 3.5));
+        execBloodDraw(grVu, bloodEx.sinter_ui_horiz_vu(gr, 1, grVu.width, grVu.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
+      }
     }
 
-    const ts = document.getElementById('rackTheme');
-    Object.entries(RACK_THEMES).forEach(([k, v]) => { const o = document.createElement('option'); o.value = k; o.textContent = v.label; ts.appendChild(o); });
-    ts.onchange = (e) => { curRackTheme = e.target.value; renderPatternDependent(); };
     document.getElementById('playBtn').onclick = () => (state.playing ? stop() : start());
     document.getElementById('stopBtn').onclick = stop;
-    document.getElementById('dubPresetBtn').onclick = () => {
-      state.bpm = 140; state.swing = 16;
-      document.getElementById('bpmLcd').textContent = '140.0';
-      const p = curPat();
-      // Half-time dubstep / dub TR-808 groove (heavy kick on 1, cavernous snare/clap on 9)
-      p.d808.BD = [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0].map(Boolean);
-      p.d808.SD = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0].map(Boolean);
-      p.d808.CP = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0].map(Boolean);
-      p.d808.CH = [1,0,1,0,1,0,1,1,1,0,1,0,1,0,1,0].map(Boolean);
-      p.d808.OH = [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0].map(Boolean);
-      p.d808.CB = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean);
-      // Sparse dubby TR-909 percussion
-      p.d909.BD = [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean);
-      p.d909.SD = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean);
-      p.d909.CP = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0].map(Boolean);
-      p.d909.LT = [0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0].map(Boolean);
-      p.d909.CH = [0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0].map(Boolean);
-      p.d909.OH = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1].map(Boolean);
-      // Deep per-sound dub sends: snare & clap soaked in Delay/Reverb, kick dry!
-      state.u808.voiceSends.BD = mkSends(0.15, 0, 0.2, 0, 0);
-      state.u808.voiceSends.SD = mkSends(0.2, 0, 0.9, 0.9, 0.85);
-      state.u808.voiceSends.CP = mkSends(0.1, 0, 0.85, 0.85, 0.8);
-      // DX7 dub minor chord wobble
-      state.dx7.mode = 'dx7'; state.dx7.algo = 'dual'; state.dx7.wobbleHz = 4.67; state.dx7.cutoff = 1900; state.dx7.level = 0.36;
-      state.dx7.chords = DUB_MINOR_CHORDS.map((c) => ({ ...c }));
-      state.fx.delay = true; state.fx.reverb = true; state.delayMix = 0.65; state.revMix = 0.58;
-      state.tb[0].cutoff = 240; state.tb[0].reso = 10; state.tb[0].level = 0.42;
-      syncFx();
-      renderPatternDependent();
-    };
-    document.getElementById('modePatBtn').onclick = () => { state.mode = 'PAT'; document.getElementById('modePatBtn').classList.add('on'); document.getElementById('modeSongBtn').classList.remove('on'); renderSongChain(); };
-    document.getElementById('modeSongBtn').onclick = () => { state.mode = 'SONG'; document.getElementById('modeSongBtn').classList.add('on'); document.getElementById('modePatBtn').classList.remove('on'); renderSongChain(); };
-    document.getElementById('chainAddBtn').onclick = () => { state.songChain.push(state.bankIdx); renderSongChain(); };
-    document.getElementById('chainClrBtn').onclick = () => { state.songChain = [state.bankIdx]; state.songPos = 0; renderSongChain(); };
-    document.getElementById('copyPatBtn').onclick = () => { state.clipboard = JSON.parse(JSON.stringify(curPat())); };
-    document.getElementById('pastePatBtn').onclick = () => { if (!state.clipboard) return; patterns[state.bankIdx] = { ...JSON.parse(JSON.stringify(state.clipboard)), name: BANKS[state.bankIdx] }; renderPatternDependent(); };
-    document.getElementById('exportBtn').onclick = () => { const blob = new Blob([JSON.stringify({ bpm: state.bpm, songChain: state.songChain, patterns }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'rebirth-glitch-bank.json'; a.click(); };
-    document.getElementById('importBtn').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json'; inp.onchange = (e) => { const f = e.target.files[0]; if (!f) return; f.text().then((txt) => { try { const d = JSON.parse(txt); if (Array.isArray(d.patterns)) { d.patterns.forEach((p, i) => { if (patterns[i]) patterns[i] = p; }); if (d.bpm) state.bpm = d.bpm; if (Array.isArray(d.songChain)) state.songChain = d.songChain; document.getElementById('bpmLcd').textContent = state.bpm.toFixed(1); renderPatternDependent(); } } catch {} }); }; inp.click(); };
-    document.getElementById('pcfMode').onchange = (e) => { state.pcfMode = e.target.value; syncFx(); };
+    document.getElementById('rewBtn').onclick = () => { state.step = 0; state.bar = 1; highlight(0); };
+    document.getElementById('bpmDec').onclick = () => { state.bpm = Math.max(80, state.bpm - 1); document.getElementById('bpmLcd').textContent = String(state.bpm); };
+    document.getElementById('bpmInc').onclick = () => { state.bpm = Math.min(170, state.bpm + 1); document.getElementById('bpmLcd').textContent = String(state.bpm); };
+    document.getElementById('shuffleRange').oninput = (e) => { state.shuffle = Number(e.target.value); };
+    document.getElementById('modePat').onclick = () => { state.mode = 'PAT'; document.getElementById('modePat').classList.add('amber-on'); document.getElementById('modeSong').classList.remove('amber-on'); };
+    document.getElementById('modeSong').onclick = () => { state.mode = 'SONG'; document.getElementById('modeSong').classList.add('amber-on'); document.getElementById('modePat').classList.remove('amber-on'); };
+    document.getElementById('pcfModeBtn').onclick = (e) => { state.pcfMode = state.pcfMode === 'LP' ? 'BP' : 'LP'; e.target.textContent = state.pcfMode; };
+    document.getElementById('dlyDec').onclick = () => { state.dlySteps = Math.max(1, state.dlySteps - 1); document.getElementById('dlyStepsLcd').textContent = String(state.dlySteps); };
+    document.getElementById('dlyInc').onclick = () => { state.dlySteps = Math.min(8, state.dlySteps + 1); document.getElementById('dlyStepsLcd').textContent = String(state.dlySteps); };
+    document.getElementById('masterCompBtn').onclick = (e) => { state.masterComp = !state.masterComp; e.target.classList.toggle('comp-on', state.masterComp); e.target.textContent = state.masterComp ? 'COMP ON' : 'COMP OFF'; };
     window.addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target.tagName !== 'SELECT' && e.target.tagName !== 'BUTTON') { e.preventDefault(); state.playing ? stop() : start(); } });
 
-    buildTransport();
-    renderGlitchRack();
-    renderFx();
-    renderPatternDependent();
-    anim();
-
-    // Load and instantiate the pure Blood WASM audio engine immediately.
+    renderAll();
     ensureWasm();
+    requestAnimationFrame(anim);
   </script>
 </body>
 </html>

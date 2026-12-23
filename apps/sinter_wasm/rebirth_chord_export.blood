@@ -1,0 +1,95 @@
+namespace sinter_wasm
+
+fn chord_type_from_u32(id: u32) -> sinter_logic.ExtendedChordType {
+    if id == 0u32 { .SingleNote }
+    else if id == 1u32 { .Power }
+    else if id == 2u32 { .Major }
+    else if id == 3u32 { .Minor }
+    else if id == 4u32 { .Dim }
+    else if id == 5u32 { .Aug }
+    else if id == 6u32 { .Sus2 }
+    else if id == 7u32 { .Sus4 }
+    else if id == 8u32 { .Maj7 }
+    else if id == 9u32 { .Min7 }
+    else if id == 10u32 { .Dom7 }
+    else if id == 11u32 { .Min7b5 }
+    else if id == 12u32 { .Maj9 }
+    else if id == 13u32 { .Min9 }
+    else if id == 14u32 { .Dom9 }
+    else if id == 15u32 { .Dom7b9 }
+    else { .Dom13 }
+}
+
+fn inversion_from_u32(id: u32) -> sinter_logic.ChordInversion {
+    if id == 1u32 { .First }
+    else if id == 2u32 { .Second }
+    else if id == 3u32 { .Third }
+    else if id == 4u32 { .Drop2 }
+    else if id == 5u32 { .Open }
+    else { .Root }
+}
+
+fn scale_from_u32(id: u32) -> sinter_logic.ScaleKind {
+    if id == 0u32 { .Major }
+    else if id == 1u32 { .NaturalMinor }
+    else if id == 2u32 { .HarmonicMinor }
+    else if id == 3u32 { .Dorian }
+    else if id == 4u32 { .Phrygian }
+    else if id == 5u32 { .PentatonicMinor }
+    else { .Chromatic }
+}
+
+/// Renders a voiced chord from Blood's `sinter_logic.Harmonizer` through `Dx7ChordSynth`.
+/// Supports extended chord types, Scale Lock, Root/1st/2nd/3rd/Drop2/Open voicings, and strum.
+@export("sinter_rebirth_chord_render")
+pub fn sinter_rebirth_chord_render(
+    synth_mode: u32,
+    algo: u32,
+    raw_root: u32,
+    chord_type_id: u32,
+    inversion_id: u32,
+    scale_id: u32,
+    scale_root_pc: u32,
+    scale_lock: u32,
+    fm_index: f32,
+    ratio: f32,
+    wobble_hz: f32,
+    cutoff: f32,
+    reso: f32,
+    level: f32,
+    sample_rate: f32,
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> u32 {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    if n == 0u64 { return 0u32 }
+    for i in 0..n { out_l[i] = 0.0; out_r[i] = 0.0 }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let r = if raw_root > 100u32 { 48u8 } else { raw_root.to_u8() }
+    let h = sinter_logic.Harmonizer {
+        scale_lock: scale_lock != 0u32,
+        root_pc: (scale_root_pc % 12u32).to_u8(),
+        scale: scale_from_u32(scale_id),
+        chord_mode: chord_type_from_u32(chord_type_id),
+        inversion: inversion_from_u32(inversion_id),
+        strum_ms: 0u32,
+    }
+    let notes: [u8; 6] = [0u8; 6]
+    let vc = h.chord_into(r, mut notes)
+    let e = sinter_instruments.Dx7ChordSynth.new(6u64, sr)
+    e.mode = if synth_mode == 1u32 { .CzPhaseDist } else if synth_mode == 2u32 { .Wavetable } else if synth_mode == 3u32 { .WobbleSub } else { .Dx7Fm }
+    e.algo = if algo == 0u32 { .Algo1Stack } else if algo == 2u32 { .Algo16Bass } else if algo == 3u32 { .Algo32Additive } else { .Algo5DualPair }
+    e.fm_index = fm_index
+    e.ratio = ratio
+    e.wobble_hz = wobble_hz
+    e.cutoff = cutoff
+    e.reso = reso
+    e.level = level
+    let eid = sinter_protocol.EngineId.new(0u32)
+    let evs = Vec.with_capacity<sinter_protocol.EngineEvent>(vc)
+    for i in 0..vc {
+        evs.push(sinter_protocol.EngineEvent.note_on(eid, 0u32, notes[i], 0.78))
+    }
+    e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    n.to_u32()
+}

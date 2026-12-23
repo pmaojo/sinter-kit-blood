@@ -6,6 +6,7 @@ Package {
     deps: [
         Dep { name: "sinter_protocol" },
         Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_logic", caps: [.Fs] },
         Dep { name: "sinter_dsp", caps: [.Fs] },
         Dep { name: "sinter_instruments", caps: [.Fs] },
     ]

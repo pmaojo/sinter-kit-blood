@@ -1,0 +1,77 @@
+namespace sinter_logic
+
+/// Single chord slot inside a progression bank (ported from `rackai-chord-scales::banks`).
+@derive(std.Json)
+pub struct ProgressionChord {
+    pub label: str,
+    pub root_offset: i32,
+    pub chord_type: ExtendedChordType,
+    pub degree: u8,
+}
+
+/// Named progression bank of chords for the upgraded Chord Machine.
+pub struct ProgressionBank {
+    pub name: str,
+    pub genre: str,
+    pub chords: Vec<ProgressionChord>,
+}
+
+/// Factory bank: Dub Techno / Acid Minor (in C minor).
+pub fn ProgressionBank.dub_minor() -> ProgressionBank {
+    let chords: Vec<ProgressionChord> = [
+        ProgressionChord { label: "Cm7",    root_offset: 0,  chord_type: .Min7,   degree: 1u8 },
+        ProgressionChord { label: "Abmaj7", root_offset: 8,  chord_type: .Maj7,   degree: 6u8 },
+        ProgressionChord { label: "Fm7",    root_offset: 5,  chord_type: .Min7,   degree: 4u8 },
+        ProgressionChord { label: "Gsus4",  root_offset: 7,  chord_type: .Sus4,   degree: 5u8 },
+        ProgressionChord { label: "Cm9",    root_offset: 0,  chord_type: .Min9,   degree: 1u8 },
+        ProgressionChord { label: "Ebmaj7", root_offset: 3,  chord_type: .Maj7,   degree: 3u8 },
+        ProgressionChord { label: "Bbmaj7", root_offset: 10, chord_type: .Maj7,   degree: 7u8 },
+        ProgressionChord { label: "G7b9",   root_offset: 7,  chord_type: .Dom7b9, degree: 5u8 },
+    ]
+    ProgressionBank { name: "Dub / Acid Minor", genre: "Dub Techno", chords: move chords }
+}
+
+/// Factory bank: Neo-Soul & R&B (ported from `rackai-chord-scales/src/banks.rs`).
+pub fn ProgressionBank.neo_soul() -> ProgressionBank {
+    let chords: Vec<ProgressionChord> = [
+        ProgressionChord { label: "Fmaj7",   root_offset: 5,  chord_type: .Maj7,   degree: 4u8 },
+        ProgressionChord { label: "Em7",     root_offset: 4,  chord_type: .Min7,   degree: 3u8 },
+        ProgressionChord { label: "Dm9",     root_offset: 2,  chord_type: .Min9,   degree: 2u8 },
+        ProgressionChord { label: "Cmaj9",   root_offset: 0,  chord_type: .Maj9,   degree: 1u8 },
+        ProgressionChord { label: "Bm7b5",   root_offset: 11, chord_type: .Min7b5, degree: 7u8 },
+        ProgressionChord { label: "E7b9",    root_offset: 4,  chord_type: .Dom7b9, degree: 3u8 },
+        ProgressionChord { label: "Am9",     root_offset: 9,  chord_type: .Min9,   degree: 6u8 },
+        ProgressionChord { label: "G13",     root_offset: 7,  chord_type: .Dom13,  degree: 5u8 },
+    ]
+    ProgressionBank { name: "Neo-Soul & R&B", genre: "Neo-Soul", chords: move chords }
+}
+
+/// Factory bank: Jazz Standards (ii-V-I turnarounds).
+pub fn ProgressionBank.jazz_ii_v_i() -> ProgressionBank {
+    let chords: Vec<ProgressionChord> = [
+        ProgressionChord { label: "Dm9",   root_offset: 2,  chord_type: .Min9,   degree: 2u8 },
+        ProgressionChord { label: "G13",   root_offset: 7,  chord_type: .Dom13,  degree: 5u8 },
+        ProgressionChord { label: "Cmaj9", root_offset: 0,  chord_type: .Maj9,   degree: 1u8 },
+        ProgressionChord { label: "A7b9",  root_offset: 9,  chord_type: .Dom7b9, degree: 6u8 },
+        ProgressionChord { label: "Fm7",   root_offset: 5,  chord_type: .Min7,   degree: 4u8 },
+        ProgressionChord { label: "Bb9",   root_offset: 10, chord_type: .Dom9,   degree: 7u8 },
+        ProgressionChord { label: "Em7",   root_offset: 4,  chord_type: .Min7,   degree: 3u8 },
+        ProgressionChord { label: "G7b9",  root_offset: 7,  chord_type: .Dom7b9, degree: 5u8 },
+    ]
+    ProgressionBank { name: "Jazz ii-V-I", genre: "Jazz", chords: move chords }
+}
+
+/// Factory bank: Deep House / UK Garage.
+pub fn ProgressionBank.deep_house() -> ProgressionBank {
+    let chords: Vec<ProgressionChord> = [
+        ProgressionChord { label: "Am9",   root_offset: 9,  chord_type: .Min9, degree: 6u8 },
+        ProgressionChord { label: "Fmaj9", root_offset: 5,  chord_type: .Maj9, degree: 4u8 },
+        ProgressionChord { label: "Dm9",   root_offset: 2,  chord_type: .Min9, degree: 2u8 },
+        ProgressionChord { label: "Em7",   root_offset: 4,  chord_type: .Min7, degree: 3u8 },
+        ProgressionChord { label: "Cmaj7", root_offset: 0,  chord_type: .Maj7, degree: 1u8 },
+        ProgressionChord { label: "G9",    root_offset: 7,  chord_type: .Dom9, degree: 5u8 },
+        ProgressionChord { label: "Dm7",   root_offset: 2,  chord_type: .Min7, degree: 2u8 },
+        ProgressionChord { label: "Gsus4", root_offset: 7,  chord_type: .Sus4, degree: 5u8 },
+    ]
+    ProgressionBank { name: "Deep House", genre: "House", chords: move chords }
+}

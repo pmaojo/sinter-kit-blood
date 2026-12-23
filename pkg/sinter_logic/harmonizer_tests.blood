@@ -1,0 +1,40 @@
+namespace sinter_logic
+
+test "harmonizer builds extended chords and Drop2/Open voicings" {
+    let h = Harmonizer {
+        scale_lock: false,
+        root_pc: 0u8,
+        scale: .NaturalMinor,
+        chord_mode: .Min9,
+        inversion: .Root,
+        strum_ms: 18u32,
+    }
+    let out: [u8; 8] = [0u8; 8]
+    let n = h.chord_into(48u8, mut out)
+    assert n == 5u64
+    assert out[0] == 48u8
+    assert out[1] == 51u8
+    assert out[2] == 55u8
+    assert out[3] == 58u8
+    assert out[4] == 62u8
+
+    h.inversion = .Drop2
+    let n2 = h.chord_into(48u8, mut out)
+    assert n2 == 5u64
+    assert out[3] == 46u8
+
+    h.inversion = .Open
+    let _ = h.chord_into(48u8, mut out)
+    assert out[1] == 63u8
+}
+
+test "progression banks populate 8 slots each" {
+    let b1 = ProgressionBank.dub_minor()
+    let b2 = ProgressionBank.neo_soul()
+    let b3 = ProgressionBank.jazz_ii_v_i()
+    let b4 = ProgressionBank.deep_house()
+    assert b1.chords.len() == 8u64
+    assert b2.chords.len() == 8u64
+    assert b3.chords.len() == 8u64
+    assert b4.chords.len() == 8u64
+}

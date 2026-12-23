@@ -1,0 +1,144 @@
+namespace sinter_logic
+
+/// Pad performance mode ported from `rackai-chord-scales::types::PadPerformMode`.
+@derive(Copy, Eq, std.Json)
+pub enum PadPerformMode {
+    Chromatic,
+    Notes,
+    Chords,
+    Progressions,
+    Custom,
+}
+
+/// Voicing / inversion layout ported from `rackai-chord-scales::types::ChordInversion`.
+@derive(Copy, Eq, std.Json)
+pub enum ChordInversion {
+    Root,
+    First,
+    Second,
+    Third,
+    Drop2,
+    Open,
+}
+
+/// Extended chord vocabulary ported from `rackai-chord-scales::chord::ChordType`.
+@derive(Copy, Eq, std.Json)
+pub enum ExtendedChordType {
+    SingleNote,
+    Power,
+    Major,
+    Minor,
+    Dim,
+    Aug,
+    Sus2,
+    Sus4,
+    Maj7,
+    Min7,
+    Dom7,
+    Min7b5,
+    Maj9,
+    Min9,
+    Dom9,
+    Dom7b9,
+    Dom13,
+}
+
+fn write_iv(mut out: [i32], idx: u64, val: i32) {
+    if idx < out.len() { out[idx] = val }
+}
+
+/// Returns chord intervals (semitones above root) written into `out`, returning voice count.
+pub fn extended_chord_intervals(kind: ExtendedChordType, mut out: [i32]) -> u64 {
+    let cap = out.len()
+    if cap == 0u64 { return 0u64 }
+    match kind {
+        .SingleNote => { write_iv(mut out, 0u64, 0); 1u64 }
+        .Power => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 7); write_iv(mut out, 2u64, 12); if cap < 3u64 { cap } else { 3u64 } }
+        .Major => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); if cap < 3u64 { cap } else { 3u64 } }
+        .Minor => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 3); write_iv(mut out, 2u64, 7); if cap < 3u64 { cap } else { 3u64 } }
+        .Dim => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 3); write_iv(mut out, 2u64, 6); if cap < 3u64 { cap } else { 3u64 } }
+        .Aug => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 8); if cap < 3u64 { cap } else { 3u64 } }
+        .Sus2 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 2); write_iv(mut out, 2u64, 7); if cap < 3u64 { cap } else { 3u64 } }
+        .Sus4 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 5); write_iv(mut out, 2u64, 7); if cap < 3u64 { cap } else { 3u64 } }
+        .Maj7 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 11); if cap < 4u64 { cap } else { 4u64 } }
+        .Min7 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 3); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 10); if cap < 4u64 { cap } else { 4u64 } }
+        .Dom7 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 10); if cap < 4u64 { cap } else { 4u64 } }
+        .Min7b5 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 3); write_iv(mut out, 2u64, 6); write_iv(mut out, 3u64, 10); if cap < 4u64 { cap } else { 4u64 } }
+        .Maj9 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 11); write_iv(mut out, 4u64, 14); if cap < 5u64 { cap } else { 5u64 } }
+        .Min9 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 3); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 10); write_iv(mut out, 4u64, 14); if cap < 5u64 { cap } else { 5u64 } }
+        .Dom9 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 10); write_iv(mut out, 4u64, 14); if cap < 5u64 { cap } else { 5u64 } }
+        .Dom7b9 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 10); write_iv(mut out, 4u64, 13); if cap < 5u64 { cap } else { 5u64 } }
+        .Dom13 => { write_iv(mut out, 0u64, 0); write_iv(mut out, 1u64, 4); write_iv(mut out, 2u64, 7); write_iv(mut out, 3u64, 10); write_iv(mut out, 4u64, 14); write_iv(mut out, 5u64, 21); if cap < 6u64 { cap } else { 6u64 } }
+    }
+}
+
+/// Zero-allocation real-time harmonic engine ported from `rackai-chord-scales::harmonizer::Harmonizer`.
+@derive(Copy, Eq)
+pub struct Harmonizer {
+    pub scale_lock: bool = true,
+    pub root_pc: u8 = 0u8,
+    pub scale: ScaleKind = .NaturalMinor,
+    pub chord_mode: ExtendedChordType = .Min7,
+    pub inversion: ChordInversion = .Root,
+    pub strum_ms: u32 = 0u32,
+}
+
+fn clamp_midi_i32(v: i32) -> u8 {
+    if v < 0 { 0u8 } else if v > 127 { 127u8 } else { v.to_u8() }
+}
+
+/// Snaps `midi_note` to the nearest degree in `h.scale` relative to `h.root_pc`.
+pub fn Harmonizer.quantize_to_scale(h: Harmonizer, midi_note: u8) -> u8 {
+    if !h.scale_lock {
+        return midi_note
+    }
+    let sc = Scale { root: h.root_pc, kind: h.scale }
+    sc.quantize_note(midi_note)
+}
+
+/// Applies inversion, Drop-2, or Open voicing directly to `notes[0..count]` (zero allocation).
+pub fn apply_voicing(inv: ChordInversion, mut notes: [u8], count: u64) {
+    if count < 2u64 { return }
+    match inv {
+        .Root => {}
+        .First => {
+            notes[0] = clamp_midi_i32(notes[0].to_i32() + 12)
+        }
+        .Second => {
+            notes[0] = clamp_midi_i32(notes[0].to_i32() + 12)
+            notes[1] = clamp_midi_i32(notes[1].to_i32() + 12)
+        }
+        .Third => {
+            let lifts = if count < 3u64 { count } else { 3u64 }
+            for i in 0..lifts {
+                notes[i] = clamp_midi_i32(notes[i].to_i32() + 12)
+            }
+        }
+        .Drop2 => {
+            // Drop the second-highest voice down one octave.
+            let target = if count >= 2u64 { count - 2u64 } else { 0u64 }
+            notes[target] = clamp_midi_i32(notes[target].to_i32() - 12)
+        }
+        .Open => {
+            // Spread alternate voices up one octave for wide cinematic pads.
+            for i in 0..count {
+                if (i % 2u64) == 1u64 {
+                    notes[i] = clamp_midi_i32(notes[i].to_i32() + 12)
+                }
+            }
+        }
+    }
+}
+
+/// Computes voiced MIDI notes into `out` with zero heap allocation and returns voice count.
+pub fn Harmonizer.chord_into(h: Harmonizer, raw_note: u8, mut out: [u8]) -> u64 {
+    let root = h.quantize_to_scale(raw_note)
+    let ivs: [i32; 8] = [0; 8]
+    let n = extended_chord_intervals(h.chord_mode, mut ivs)
+    let count = if n < out.len() { n } else { out.len() }
+    for i in 0..count {
+        out[i] = clamp_midi_i32(root.to_i32() + ivs[i])
+    }
+    apply_voicing(h.inversion, mut out, count)
+    count
+}
