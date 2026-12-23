@@ -1,0 +1,144 @@
+namespace sinter_dsp
+
+/// RBJ biquad filter modes.
+@derive(Copy, Eq, std.Json)
+pub enum BiquadMode {
+    LowPass,
+    HighPass,
+    BandPass,
+    Peak,
+    LowShelf,
+    HighShelf,
+}
+
+/// Direct Form II Transposed RBJ biquad filter with exact magnitude response query.
+@derive(Copy)
+pub struct Biquad {
+    pub b0: f64 = 1.0,
+    pub b1: f64 = 0.0,
+    pub b2: f64 = 0.0,
+    pub a1: f64 = 0.0,
+    pub a2: f64 = 0.0,
+    pub z1: f64 = 0.0,
+    pub z2: f64 = 0.0,
+}
+
+pub fn Biquad.bypass() -> Biquad {
+    Biquad {}
+}
+
+pub fn Biquad.design(mode: BiquadMode, freq_hz: f64, q: f64, gain_db: f64, sample_rate: f64) -> Biquad {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let nyq = sr * 0.49
+    let f = if freq_hz < 10.0 { 10.0 } else if freq_hz > nyq { nyq } else { freq_hz }
+    let q_safe = if q < 0.1 { 0.1 } else if q > 24.0 { 24.0 } else { q }
+
+    let w0 = 6.283185307179586 * f / sr
+    let cos_w0 = std.f64.cos(w0)
+    let sin_w0 = std.f64.sin(w0)
+    let alpha = sin_w0 / (2.0 * q_safe)
+    let a_lin = std.f64.pow(10.0, gain_db / 40.0)
+    let two_sqrt_a_alpha = 2.0 * std.f64.sqrt(a_lin) * alpha
+
+    let b0: f64 = 1.0
+    let b1: f64 = 0.0
+    let b2: f64 = 0.0
+    let a0: f64 = 1.0
+    let a1: f64 = 0.0
+    let a2: f64 = 0.0
+
+    match mode {
+        .LowPass => {
+            b0 = (1.0 - cos_w0) * 0.5
+            b1 = 1.0 - cos_w0
+            b2 = (1.0 - cos_w0) * 0.5
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cos_w0
+            a2 = 1.0 - alpha
+        }
+        .HighPass => {
+            b0 = (1.0 + cos_w0) * 0.5
+            b1 = -(1.0 + cos_w0)
+            b2 = (1.0 + cos_w0) * 0.5
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cos_w0
+            a2 = 1.0 - alpha
+        }
+        .BandPass => {
+            b0 = alpha
+            b1 = 0.0
+            b2 = -alpha
+            a0 = 1.0 + alpha
+            a1 = -2.0 * cos_w0
+            a2 = 1.0 - alpha
+        }
+        .Peak => {
+            b0 = 1.0 + alpha * a_lin
+            b1 = -2.0 * cos_w0
+            b2 = 1.0 - alpha * a_lin
+            a0 = 1.0 + alpha / a_lin
+            a1 = -2.0 * cos_w0
+            a2 = 1.0 - alpha / a_lin
+        }
+        .LowShelf => {
+            b0 = a_lin * ((a_lin + 1.0) - (a_lin - 1.0) * cos_w0 + two_sqrt_a_alpha)
+            b1 = 2.0 * a_lin * ((a_lin - 1.0) - (a_lin + 1.0) * cos_w0)
+            b2 = a_lin * ((a_lin + 1.0) - (a_lin - 1.0) * cos_w0 - two_sqrt_a_alpha)
+            a0 = (a_lin + 1.0) + (a_lin - 1.0) * cos_w0 + two_sqrt_a_alpha
+            a1 = -2.0 * ((a_lin - 1.0) + (a_lin + 1.0) * cos_w0)
+            a2 = (a_lin + 1.0) + (a_lin - 1.0) * cos_w0 - two_sqrt_a_alpha
+        }
+        .HighShelf => {
+            b0 = a_lin * ((a_lin + 1.0) + (a_lin - 1.0) * cos_w0 + two_sqrt_a_alpha)
+            b1 = -2.0 * a_lin * ((a_lin - 1.0) + (a_lin + 1.0) * cos_w0)
+            b2 = a_lin * ((a_lin + 1.0) + (a_lin - 1.0) * cos_w0 - two_sqrt_a_alpha)
+            a0 = (a_lin + 1.0) - (a_lin - 1.0) * cos_w0 + two_sqrt_a_alpha
+            a1 = 2.0 * ((a_lin - 1.0) - (a_lin + 1.0) * cos_w0)
+            a2 = (a_lin + 1.0) - (a_lin - 1.0) * cos_w0 - two_sqrt_a_alpha
+        }
+    }
+
+    let inv_a0 = 1.0 / a0
+    Biquad {
+        b0: b0 * inv_a0,
+        b1: b1 * inv_a0,
+        b2: b2 * inv_a0,
+        a1: a1 * inv_a0,
+        a2: a2 * inv_a0,
+        z1: 0.0,
+        z2: 0.0,
+    }
+}
+
+pub fn Biquad.reset(mut f: Biquad) {
+    f.z1 = 0.0
+    f.z2 = 0.0
+}
+
+pub fn Biquad.process_sample(mut f: Biquad, x: f32) -> f32 {
+    let xd = x.to_f64()
+    let y = f.b0 * xd + f.z1
+    f.z1 = f.b1 * xd - f.a1 * y + f.z2
+    f.z2 = f.b2 * xd - f.a2 * y
+    y.to_f32()
+}
+
+/// Evaluates the exact filter magnitude response in dB at `freq_hz` (for EQ curve UIs).
+pub fn Biquad.magnitude_db(f: Biquad, freq_hz: f64, sample_rate: f64) -> f64 {
+    let w = 6.283185307179586 * freq_hz / sample_rate
+    let cw = std.f64.cos(w)
+    let sw = std.f64.sin(w)
+    let c2w = std.f64.cos(2.0 * w)
+    let s2w = std.f64.sin(2.0 * w)
+
+    let num_re = f.b0 + f.b1 * cw + f.b2 * c2w
+    let num_im = -(f.b1 * sw + f.b2 * s2w)
+    let den_re = 1.0 + f.a1 * cw + f.a2 * c2w
+    let den_im = -(f.a1 * sw + f.a2 * s2w)
+
+    let num_sq = num_re * num_re + num_im * num_im
+    let den_sq = den_re * den_re + den_im * den_im
+    let ratio = if den_sq > 0.000000000001 { num_sq / den_sq } else { 1.0 }
+    let safe = if ratio < 0.000000000001 { 0.000000000001 } else { ratio }
+    10.0 * std.f64.ln(safe) / 2.302585092994046
+}

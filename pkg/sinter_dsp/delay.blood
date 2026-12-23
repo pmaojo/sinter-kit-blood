@@ -1,0 +1,76 @@
+namespace sinter_dsp
+
+/// Preallocated stereo delay line with fractional interpolation and optional ping-pong feedback.
+pub struct StereoDelay {
+    pub buf_l: Vec<f32>,
+    pub buf_r: Vec<f32>,
+    pub write_pos: u64 = 0,
+    pub delay_samples_l: f32 = 12000.0,
+    pub delay_samples_r: f32 = 12000.0,
+    pub feedback: f32 = 0.35,
+    pub mix: f32 = 0.3,
+    pub ping_pong: bool = false,
+}
+
+pub fn StereoDelay.new(max_delay_samples: u64) -> StereoDelay {
+    let cap = if max_delay_samples < 64 { 64u64 } else { max_delay_samples }
+    let bl = Vec.with_capacity<f32>(cap)
+    let br = Vec.with_capacity<f32>(cap)
+    for _ in 0..cap {
+        bl.push(0.0)
+        br.push(0.0)
+    }
+    StereoDelay {
+        buf_l: move bl,
+        buf_r: move br,
+        write_pos: 0,
+        delay_samples_l: (cap / 4).to_f32(),
+        delay_samples_r: (cap / 4).to_f32(),
+        feedback: 0.35,
+        mix: 0.3,
+        ping_pong: false,
+    }
+}
+
+pub fn StereoDelay.reset(mut d: StereoDelay) {
+    for i in 0..d.buf_l.len() {
+        d.buf_l[i] = 0.0
+        d.buf_r[i] = 0.0
+    }
+    d.write_pos = 0
+}
+
+fn read_frac(buf: [f32], write_pos: u64, delay_samples: f32) -> f32 {
+    let cap = buf.len()
+    if cap == 0 {
+        return 0.0
+    }
+    let max_d = (cap - 2).to_f32()
+    let d = if delay_samples < 1.0 { 1.0 } else if delay_samples > max_d { max_d } else { delay_samples }
+    let d_int = d.to_u64()
+    let frac = d - d_int.to_f32()
+    let idx0 = (write_pos + cap - (d_int % cap)) % cap
+    let idx1 = (idx0 + cap - 1) % cap
+    buf[idx0] * (1.0 - frac) + buf[idx1] * frac
+}
+
+pub fn StereoDelay.process_frame(mut d: StereoDelay, in_l: f32, in_r: f32) -> (f32, f32) {
+    let cap = d.buf_l.len()
+    if cap == 0 {
+        return (in_l, in_r)
+    }
+    let wet_l = read_frac(d.buf_l.view_of(), d.write_pos, d.delay_samples_l)
+    let wet_r = read_frac(d.buf_r.view_of(), d.write_pos, d.delay_samples_r)
+    let fb = if d.feedback < 0.0 { 0.0 } else if d.feedback > 0.96 { 0.96 } else { d.feedback }
+
+    if d.ping_pong {
+        d.buf_l[d.write_pos] = in_l + wet_r * fb
+        d.buf_r[d.write_pos] = in_r + wet_l * fb
+    } else {
+        d.buf_l[d.write_pos] = in_l + wet_l * fb
+        d.buf_r[d.write_pos] = in_r + wet_r * fb
+    }
+    d.write_pos = (d.write_pos + 1) % cap
+    let m = if d.mix < 0.0 { 0.0 } else if d.mix > 1.0 { 1.0 } else { d.mix }
+    (in_l * (1.0 - m) + wet_l * m, in_r * (1.0 - m) + wet_r * m)
+}

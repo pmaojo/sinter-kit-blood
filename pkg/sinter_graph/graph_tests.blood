@@ -1,0 +1,56 @@
+namespace sinter_graph
+
+test "graph rejects undeclared cycle and accepts declared feedback" {
+    let bad = AudioGraphSpec {
+        nodes: [
+            NodeSpec { id: 0, name: "a", kind: .Gain { gain: 0.5 } },
+            NodeSpec { id: 1, name: "b", kind: .Gain { gain: 0.5 } },
+        ],
+        edges: [
+            EdgeSpec { from: 0, to: 1, gain: 1.0, feedback: false },
+            EdgeSpec { from: 1, to: 0, gain: 0.5, feedback: false },
+        ],
+    }
+    let res = try compile_plan(bad)
+    assert res.is_err()
+
+    let good = AudioGraphSpec {
+        nodes: [
+            NodeSpec { id: 0, name: "a", kind: .Gain { gain: 0.5 } },
+            NodeSpec { id: 1, name: "b", kind: .Gain { gain: 0.5 } },
+        ],
+        edges: [
+            EdgeSpec { from: 0, to: 1, gain: 1.0, feedback: false },
+            EdgeSpec { from: 1, to: 0, gain: 0.5, feedback: true },
+        ],
+    }
+    let plan = compile_plan(good)?
+    assert plan.order.len() == 2
+    assert plan.order[0] == 0
+    assert plan.order[1] == 1
+}
+
+test "graph runtime processes Input -> Gain -> ADAA -> Output cleanly" {
+    let spec = AudioGraphSpec {
+        nodes: [
+            NodeSpec { id: 0, name: "in", kind: .Input },
+            NodeSpec { id: 1, name: "gain", kind: .Gain { gain: 0.5 } },
+            NodeSpec { id: 2, name: "sat", kind: .AdaaSaturator { drive: 2.0, mix: 1.0 } },
+            NodeSpec { id: 3, name: "out", kind: .Output },
+        ],
+        edges: [
+            EdgeSpec { from: 0, to: 1, gain: 1.0, feedback: false },
+            EdgeSpec { from: 1, to: 2, gain: 1.0, feedback: false },
+            EdgeSpec { from: 2, to: 3, gain: 1.0, feedback: false },
+        ],
+    }
+    let rt = GraphRuntime.compile(spec, 48000.0, 64u64)?
+    let in_l: Vec<f32> = [0.8, 0.8, 0.8, 0.8]
+    let in_r: Vec<f32> = [0.8, 0.8, 0.8, 0.8]
+    let out_l: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+    let out_r: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+
+    rt.process_block(in_l.view_of(), in_r.view_of(), mut out_l.items.slice_mut(0, 4), mut out_r.items.slice_mut(0, 4))
+    assert out_l[3] > 0.5 && out_l[3] < 0.85
+    assert out_r[3] > 0.5 && out_r[3] < 0.85
+}

@@ -1,0 +1,35 @@
+namespace sinter_engine
+
+test "equal power pan conserves energy across panorama" {
+    let (l0, r0) = equal_power_pan(0.0)
+    let power_center = l0 * l0 + r0 * r0
+    assert power_center > 0.99 && power_center < 1.01
+
+    let (ll, rl) = equal_power_pan(-1.0)
+    assert ll > 0.99 && rl < 0.01
+
+    let (lr, rr) = equal_power_pan(1.0)
+    assert lr < 0.01 && rr > 0.99
+}
+
+test "mixer solo-in-place isolates soloed channel and meters master" {
+    let mix = MixerBus.new(2u64)
+    mix.channels[0].solo = true
+    mix.channels[0].pan = -1.0
+    mix.channels[1].pan = 1.0
+
+    let ch0_l: Vec<f32> = [0.5, 0.5, 0.5, 0.5]
+    let ch0_r: Vec<f32> = [0.5, 0.5, 0.5, 0.5]
+    let ch1_l: Vec<f32> = [0.8, 0.8, 0.8, 0.8]
+    let ch1_r: Vec<f32> = [0.8, 0.8, 0.8, 0.8]
+    let out_l: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+    let out_r: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+
+    mix.mix_channel(0u64, ch0_l.view_of(), ch0_r.view_of(), mut out_l.items.slice_mut(0, 4), mut out_r.items.slice_mut(0, 4))
+    mix.mix_channel(1u64, ch1_l.view_of(), ch1_r.view_of(), mut out_l.items.slice_mut(0, 4), mut out_r.items.slice_mut(0, 4))
+    mix.finalize_master(mut out_l.items.slice_mut(0, 4), mut out_r.items.slice_mut(0, 4))
+
+    assert out_l[0] > 0.49 && out_l[0] < 0.51
+    assert out_r[0] < 0.01
+    assert mix.master_meter.peak_l > 0.49
+}

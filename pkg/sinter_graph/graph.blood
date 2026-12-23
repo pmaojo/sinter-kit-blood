@@ -1,0 +1,105 @@
+namespace sinter_graph
+
+/// Validation errors raised when compiling a declarative audio graph.
+@derive(Copy, Eq)
+pub struct GraphError {
+    pub code: u32,
+}
+
+pub const ERR_INVALID_EDGE: u32 = 1
+pub const ERR_CYCLE_DETECTED: u32 = 2
+
+/// Built-in node kinds executable by the real-time graph runtime.
+@derive(Copy, Eq, std.Json)
+pub enum NodeKind {
+    Input,
+    Output,
+    Gain { gain: f32 },
+    LowPass { cutoff_hz: f32, q: f32 },
+    AdaaSaturator { drive: f32, mix: f32 },
+}
+
+/// Node declaration inside an `AudioGraphSpec`.
+@derive(std.Json)
+pub struct NodeSpec {
+    pub id: u32,
+    pub name: str,
+    pub kind: NodeKind,
+}
+
+/// Directed audio edge between two node indices (`feedback: true` inserts a 1-block delay).
+@derive(Copy, Eq, std.Json)
+pub struct EdgeSpec {
+    pub from: u32,
+    pub to: u32,
+    pub gain: f32 = 1.0,
+    pub feedback: bool = false,
+}
+
+/// Serializable declarative audio graph.
+@derive(std.Json)
+pub struct AudioGraphSpec {
+    pub schema: u32 = 1,
+    pub nodes: Vec<NodeSpec> = [],
+    pub edges: Vec<EdgeSpec> = [],
+}
+
+/// Compiled topological execution order for a validated graph.
+pub struct CompiledPlan {
+    pub order: Vec<u32>,
+}
+
+/// Validates edges and computes a topological execution order (ignoring declared feedback edges).
+pub fn compile_plan(spec: AudioGraphSpec) -> CompiledPlan fails { GraphError } {
+    let n = spec.nodes.len()
+    let indeg = Vec.with_capacity<u32>(n)
+    for _ in 0..n {
+        indeg.push(0u32)
+    }
+
+    for e in 0..spec.edges.len() {
+        let edge = spec.edges[e]
+        let u = edge.from.to_u64()
+        let v = edge.to.to_u64()
+        if u >= n || v >= n {
+            fail GraphError { code: ERR_INVALID_EDGE }
+        }
+        if !edge.feedback {
+            indeg[v] = indeg[v] + 1u32
+        }
+    }
+
+    let order = Vec.with_capacity<u32>(n)
+    let visited = Vec.with_capacity<bool>(n)
+    for _ in 0..n {
+        visited.push(false)
+    }
+
+    for _ in 0..n {
+        let picked = false
+        let next_node: u64 = 0
+        for i in 0..n {
+            if !visited[i] && indeg[i] == 0u32 {
+                next_node = i
+                picked = true
+                break
+            }
+        }
+        if !picked {
+            fail GraphError { code: ERR_CYCLE_DETECTED }
+        }
+        visited[next_node] = true
+        order.push(next_node.to_u32())
+        for e in 0..spec.edges.len() {
+            let edge = spec.edges[e]
+            if !edge.feedback && edge.from.to_u64() == next_node {
+                let v = edge.to.to_u64()
+                if indeg[v] > 0u32 {
+                    indeg[v] = indeg[v] - 1u32
+                }
+            }
+        }
+    }
+
+    CompiledPlan { order: move order }
+}

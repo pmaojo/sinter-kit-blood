@@ -1,0 +1,166 @@
+namespace sinter_graph
+
+/// Per-node runtime DSP state (preallocated once at compile time).
+struct NodeState {
+    kind: NodeKind,
+    bq_l: sinter_dsp.Biquad,
+    bq_r: sinter_dsp.Biquad,
+    sh_l: sinter_dsp.TanhAdaa,
+    sh_r: sinter_dsp.TanhAdaa,
+    buf_l: Vec<f32>,
+    buf_r: Vec<f32>,
+    prev_l: Vec<f32>,
+    prev_r: Vec<f32>,
+}
+
+/// Zero-allocation real-time audio graph runtime.
+pub struct GraphRuntime {
+    nodes: Vec<NodeState>,
+    edges: Vec<EdgeSpec>,
+    order: Vec<u32>,
+    max_block: u64,
+}
+
+/// Compiles and preallocates all node buffers and DSP state for `max_block` frames.
+pub fn GraphRuntime.compile(
+    spec: AudioGraphSpec,
+    sample_rate: f64,
+    max_block: u64,
+) -> GraphRuntime fails { GraphError } {
+    let plan = compile_plan(spec)?
+    let blk = if max_block == 0 { 256u64 } else { max_block }
+    let nodes = Vec.with_capacity<NodeState>(spec.nodes.len())
+
+    for i in 0..spec.nodes.len() {
+        let kind = spec.nodes[i].kind
+        let bq = match kind {
+            .LowPass { cutoff_hz, q } => sinter_dsp.Biquad.design(.LowPass, cutoff_hz.to_f64(), q.to_f64(), 0.0, sample_rate),
+            _ => sinter_dsp.Biquad.bypass(),
+        }
+        let sh = match kind {
+            .AdaaSaturator { drive, mix } => sinter_dsp.TanhAdaa.new(drive, mix),
+            _ => sinter_dsp.TanhAdaa.new(1.0, 0.0),
+        }
+        let bl = Vec.with_capacity<f32>(blk)
+        let br = Vec.with_capacity<f32>(blk)
+        let pl = Vec.with_capacity<f32>(blk)
+        let pr = Vec.with_capacity<f32>(blk)
+        for _ in 0..blk {
+            bl.push(0.0)
+            br.push(0.0)
+            pl.push(0.0)
+            pr.push(0.0)
+        }
+        nodes.push(NodeState {
+            kind: kind,
+            bq_l: bq,
+            bq_r: bq,
+            sh_l: sh,
+            sh_r: sh,
+            buf_l: move bl,
+            buf_r: move br,
+            prev_l: move pl,
+            prev_r: move pr,
+        })
+    }
+
+    let edges = Vec.with_capacity<EdgeSpec>(spec.edges.len())
+    for e in 0..spec.edges.len() {
+        edges.push(spec.edges[e])
+    }
+
+    GraphRuntime {
+        nodes: move nodes,
+        edges: move edges,
+        order: move plan.order,
+        max_block: blk,
+    }
+}
+
+/// Processes one stereo block through the compiled graph without heap allocations.
+pub fn GraphRuntime.process_block(
+    mut rt: GraphRuntime,
+    in_l: [f32],
+    in_r: [f32],
+    mut out_l: [f32],
+    mut out_r: [f32],
+) {
+    let n1 = if in_l.len() < in_r.len() { in_l.len() } else { in_r.len() }
+    let n2 = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    let n3 = if n1 < n2 { n1 } else { n2 }
+    let frames = if n3 < rt.max_block { n3 } else { rt.max_block }
+
+    for s in 0..frames {
+        out_l[s] = 0.0
+        out_r[s] = 0.0
+    }
+
+    for step in 0..rt.order.len() {
+        let idx = rt.order[step].to_u64()
+        for s in 0..frames {
+            rt.nodes[idx].buf_l[s] = 0.0
+            rt.nodes[idx].buf_r[s] = 0.0
+        }
+
+        // Gather incoming edges (current block for feed-forward, previous block for feedback).
+        for e in 0..rt.edges.len() {
+            let edge = rt.edges[e]
+            if edge.to.to_u64() == idx {
+                let src = edge.from.to_u64()
+                let g = edge.gain
+                if edge.feedback {
+                    for s in 0..frames {
+                        rt.nodes[idx].buf_l[s] = rt.nodes[idx].buf_l[s] + rt.nodes[src].prev_l[s] * g
+                        rt.nodes[idx].buf_r[s] = rt.nodes[idx].buf_r[s] + rt.nodes[src].prev_r[s] * g
+                    }
+                } else {
+                    for s in 0..frames {
+                        rt.nodes[idx].buf_l[s] = rt.nodes[idx].buf_l[s] + rt.nodes[src].buf_l[s] * g
+                        rt.nodes[idx].buf_r[s] = rt.nodes[idx].buf_r[s] + rt.nodes[src].buf_r[s] * g
+                    }
+                }
+            }
+        }
+
+        match rt.nodes[idx].kind {
+            .Input => {
+                for s in 0..frames {
+                    rt.nodes[idx].buf_l[s] = rt.nodes[idx].buf_l[s] + in_l[s]
+                    rt.nodes[idx].buf_r[s] = rt.nodes[idx].buf_r[s] + in_r[s]
+                }
+            }
+            .Gain { gain } => {
+                for s in 0..frames {
+                    rt.nodes[idx].buf_l[s] = rt.nodes[idx].buf_l[s] * gain
+                    rt.nodes[idx].buf_r[s] = rt.nodes[idx].buf_r[s] * gain
+                }
+            }
+            .LowPass { .. } => {
+                for s in 0..frames {
+                    rt.nodes[idx].buf_l[s] = rt.nodes[idx].bq_l.process_sample(rt.nodes[idx].buf_l[s])
+                    rt.nodes[idx].buf_r[s] = rt.nodes[idx].bq_r.process_sample(rt.nodes[idx].buf_r[s])
+                }
+            }
+            .AdaaSaturator { .. } => {
+                for s in 0..frames {
+                    rt.nodes[idx].buf_l[s] = rt.nodes[idx].sh_l.process_sample(rt.nodes[idx].buf_l[s])
+                    rt.nodes[idx].buf_r[s] = rt.nodes[idx].sh_r.process_sample(rt.nodes[idx].buf_r[s])
+                }
+            }
+            .Output => {
+                for s in 0..frames {
+                    out_l[s] = out_l[s] + rt.nodes[idx].buf_l[s]
+                    out_r[s] = out_r[s] + rt.nodes[idx].buf_r[s]
+                }
+            }
+        }
+    }
+
+    // Snapshot buffers for next block's declared feedback edges.
+    for i in 0..rt.nodes.len() {
+        for s in 0..frames {
+            rt.nodes[i].prev_l[s] = rt.nodes[i].buf_l[s]
+            rt.nodes[i].prev_r[s] = rt.nodes[i].buf_r[s]
+        }
+    }
+}

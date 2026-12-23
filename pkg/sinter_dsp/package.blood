@@ -1,0 +1,23 @@
+/// `sinter_dsp`: composable real-time DSP blocks complementing Blood's `pkg/audio`
+/// (ADAA waveshapers, RBJ parametric biquad with frequency response, stereo delay).
+Package {
+    name: "sinter_dsp"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "audio", source: .Blood, caps: [.Fs] },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_dsp"
+            include: ["pkg/sinter_dsp/*.blood"]
+            exclude: ["pkg/sinter_dsp/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_dsp/*_tests.blood"]
+        }
+    ]
+}

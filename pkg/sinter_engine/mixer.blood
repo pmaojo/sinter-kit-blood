@@ -1,0 +1,99 @@
+namespace sinter_engine
+
+/// Per-channel mixer strip parameters and latest meter reading.
+@derive(Copy)
+pub struct ChannelStrip {
+    pub gain: f32 = 1.0,
+    /// Stereo pan in [-1.0 (left), +1.0 (right)].
+    pub pan: f32 = 0.0,
+    pub muted: bool = false,
+    pub solo: bool = false,
+    pub meter: sinter_protocol.MeterReading = sinter_protocol.MeterReading {},
+}
+
+/// Preallocated multi-channel stereo mixer bus (zero allocations during mixing).
+pub struct MixerBus {
+    pub channels: Vec<ChannelStrip>,
+    pub master_gain: f32 = 1.0,
+    pub master_meter: sinter_protocol.MeterReading = sinter_protocol.MeterReading {},
+}
+
+pub fn MixerBus.new(num_channels: u64) -> MixerBus {
+    let cap = if num_channels == 0 { 1u64 } else { num_channels }
+    let ch = Vec.with_capacity<ChannelStrip>(cap)
+    for _ in 0..cap {
+        ch.push(ChannelStrip {})
+    }
+    MixerBus { channels: move ch, master_gain: 1.0, master_meter: sinter_protocol.MeterReading {} }
+}
+
+/// Returns true if any channel currently has solo engaged.
+pub fn MixerBus.any_solo(m: MixerBus) -> bool {
+    for i in 0..m.channels.len() {
+        if m.channels[i].solo {
+            return true
+        }
+    }
+    false
+}
+
+/// Returns true if channel `ch_idx` is audible given mute and solo-in-place state.
+pub fn MixerBus.is_audible(m: MixerBus, ch_idx: u64) -> bool {
+    if ch_idx >= m.channels.len() {
+        return false
+    }
+    let st = m.channels[ch_idx]
+    if m.any_solo() {
+        st.solo && !st.muted
+    } else {
+        !st.muted
+    }
+}
+
+/// Equal-power pan gains (left, right) for `pan` in [-1.0, 1.0].
+pub fn equal_power_pan(pan: f32) -> (f32, f32) {
+    let p = if pan < -1.0 { -1.0 } else if pan > 1.0 { 1.0 } else { pan }
+    let angle = (p.to_f64() + 1.0) * 0.7853981633974483
+    (std.f64.cos(angle).to_f32(), std.f64.sin(angle).to_f32())
+}
+
+/// Accumulates one channel's stereo buffer into the master bus (zero allocations).
+pub fn MixerBus.mix_channel(
+    mut m: MixerBus,
+    ch_idx: u64,
+    in_l: [f32],
+    in_r: [f32],
+    mut master_l: [f32],
+    mut master_r: [f32],
+) {
+    if ch_idx >= m.channels.len() {
+        return
+    }
+    let audible = m.is_audible(ch_idx)
+    m.channels[ch_idx].meter = sinter_synth.measure_block(in_l, in_r)
+    if !audible {
+        return
+    }
+    let st = m.channels[ch_idx]
+    let (pan_l, pan_r) = equal_power_pan(st.pan)
+    let gl = st.gain * pan_l
+    let gr = st.gain * pan_r
+    let n1 = if in_l.len() < in_r.len() { in_l.len() } else { in_r.len() }
+    let n2 = if master_l.len() < master_r.len() { master_l.len() } else { master_r.len() }
+    let n = if n1 < n2 { n1 } else { n2 }
+    for i in 0..n {
+        master_l[i] = master_l[i] + in_l[i] * gl
+        master_r[i] = master_r[i] + in_r[i] * gr
+    }
+}
+
+/// Applies master gain and updates master telemetry meter.
+pub fn MixerBus.finalize_master(mut m: MixerBus, mut master_l: [f32], mut master_r: [f32]) {
+    let n = if master_l.len() < master_r.len() { master_l.len() } else { master_r.len() }
+    let g = m.master_gain
+    for i in 0..n {
+        master_l[i] = master_l[i] * g
+        master_r[i] = master_r[i] * g
+    }
+    m.master_meter = sinter_synth.measure_block(master_l, master_r)
+}

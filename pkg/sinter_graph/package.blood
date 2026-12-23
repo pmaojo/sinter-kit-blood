@@ -1,0 +1,22 @@
+/// `sinter_graph`: declarative audio graph specification, topological validator
+/// (with explicit 1-block feedback edges), and zero-allocation RT block runtime.
+Package {
+    name: "sinter_graph"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_dsp", caps: [.Fs] },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_graph"
+            include: ["pkg/sinter_graph/*.blood"]
+            exclude: ["pkg/sinter_graph/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_graph/*_tests.blood"]
+        }
+    ]
+}

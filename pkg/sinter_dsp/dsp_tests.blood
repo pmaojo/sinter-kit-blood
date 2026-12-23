@@ -1,0 +1,45 @@
+namespace sinter_dsp
+
+test "ADAA tanh saturator bounds hot signals and stays finite" {
+    let sh = TanhAdaa.new(6.0, 1.0)
+    let y1 = sh.process_sample(1.0)
+    let y2 = sh.process_sample(-1.0)
+    assert y1 > 0.5 && y1 <= 1.05
+    assert y2 >= -1.05 && y2 < 0.5
+}
+
+test "RBJ Peak biquad matches target dB boost at center frequency" {
+    let eq = Biquad.design(.Peak, 1000.0, 1.0, 6.0, 48000.0)
+    let db_center = eq.magnitude_db(1000.0, 48000.0)
+    let db_dc = eq.magnitude_db(20.0, 48000.0)
+    assert db_center > 5.8 && db_center < 6.2
+    assert db_dc > -0.2 && db_dc < 0.2
+}
+
+test "StereoDelay echoes impulse at exact sample offset" {
+    let d = StereoDelay.new(128u64)
+    d.delay_samples_l = 10.0
+    d.delay_samples_r = 10.0
+    d.feedback = 0.0
+    d.mix = 1.0
+
+    let (l0, _) = d.process_frame(1.0, 1.0)
+    assert l0 == 0.0
+    let hit: f32 = 0.0
+    for i in 1..15u64 {
+        let (li, _) = d.process_frame(0.0, 0.0)
+        if i == 10u64 {
+            hit = li
+        }
+    }
+    assert hit > 0.99 && hit < 1.01
+}
+
+test "property: ADAA stays bounded for arbitrary inputs" (seed: u64, mut t: std.Tape) {
+    let sh = TanhAdaa.new(4.0, 1.0)
+    for _ in 0..32u64 {
+        let x = ((t.pick(2000).to_f64() - 1000.0) / 100.0).to_f32()
+        let y = sh.process_sample(x)
+        assert y >= -1.05 && y <= 1.05
+    }
+}
