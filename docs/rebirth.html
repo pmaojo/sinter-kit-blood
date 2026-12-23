@@ -383,12 +383,48 @@
     };
     const patterns = BANKS.map((name, i) => ({
       name,
-      tb1: i === 0 ? mkAcid([[1,36,1,0],[0,36,0,0],[1,48,0,1],[1,36,0,0],[1,39,1,0],[0,39,0,0],[1,43,0,1],[1,41,0,0],[1,36,1,0],[1,36,0,0],[0,48,0,0],[1,46,1,1],[1,43,0,0],[0,43,0,0],[1,39,0,1],[1,41,1,0]]) : mkRandAcid(36, 1337 + i * 919),
-      tb2: i === 0 ? mkAcid([[0,48,0,0],[0,48,0,0],[1,55,0,0],[0,55,0,0],[1,58,1,0],[0,58,0,0],[1,55,0,1],[0,51,0,0],[0,48,0,0],[1,51,0,0],[1,55,1,0],[0,55,0,0],[1,60,1,1],[0,58,0,0],[1,55,0,0],[0,51,0,0]]) : mkRandAcid(48, 7001 + i * 1231),
-      d808: i === 0 ? { BD:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0].map(Boolean), SD:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1].map(Boolean), CP:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0].map(Boolean), CH:[1,0,1,1,1,0,1,0,1,0,1,1,1,0,1,0].map(Boolean), OH:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0].map(Boolean), CB:[0,0,0,0,0,0,0,1,0,0,1,0,0,0,0,0].map(Boolean) }
-          : { BD:[1,0,0,1,0,0,1,0,1,0,0,0,1,0,0,0].map(Boolean), SD:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0].map(Boolean), CP:[0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,1].map(Boolean), CH:[1,1,1,1,1,1,1,1,1,0,1,1,1,1,1,1].map(Boolean), OH:[0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1].map(Boolean), CB:[1,0,0,0,0,0,1,0,0,0,1,0,0,1,0,0].map(Boolean) },
-      d909: i === 0 ? { BD:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0].map(Boolean), SD:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0].map(Boolean), CP:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1].map(Boolean), LT:[0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,1].map(Boolean), CH:[0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1].map(Boolean), OH:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0].map(Boolean) }
-          : { BD:[1,0,0,0,1,0,0,0,1,0,0,0,1,0,1,0].map(Boolean), SD:[0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,1].map(Boolean), CP:[0,0,0,0,1,0,0,1,0,0,0,0,1,0,0,0].map(Boolean), LT:[0,0,0,1,0,0,0,0,0,0,1,0,0,1,0,0].map(Boolean), CH:[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1].map(Boolean), OH:[0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0].map(Boolean) },
+      tb1: i === 0 ? mkAcid([
+        [1,36,1,0],[0,36,0,0],[1,48,0,1],[1,36,0,0],
+        [0,36,0,0],[1,39,0,0],[1,43,1,1],[0,43,0,0],
+        [1,36,1,0],[0,36,0,0],[1,46,0,1],[1,43,0,0],
+        [0,41,0,0],[1,41,1,0],[1,39,0,1],[1,43,0,0],
+      ]) : mkRandAcid(36, 1337 + i * 919),
+      tb2: i === 0 ? mkAcid([
+        [0,48,0,0],[0,48,0,0],[0,55,0,0],[1,55,0,0],
+        [0,58,0,0],[0,58,0,0],[1,60,0,1],[0,55,0,0],
+        [0,48,0,0],[1,58,0,0],[0,55,0,0],[0,55,0,0],
+        [1,55,1,0],[0,51,0,0],[1,51,0,0],[1,48,0,0],
+      ]) : mkRandAcid(48, 7001 + i * 1231),
+      d808: i === 0 ? {
+        BD:[1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0].map(Boolean),
+        SD:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
+        CP:[0,0,0,0, 0,0,0,0, 0,0,0,0, 1,0,0,1].map(Boolean),
+        CH:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0].map(Boolean),
+        OH:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0].map(Boolean),
+        CB:[0,0,0,1, 0,0,1,0, 0,0,0,1, 0,0,0,0].map(Boolean),
+      } : {
+        BD:[1,0,0,0, 0,0,1,0, 1,0,0,0, 0,0,1,0].map(Boolean),
+        SD:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
+        CP:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1].map(Boolean),
+        CH:[1,0,0,1, 1,0,0,1, 1,0,0,1, 1,0,0,1].map(Boolean),
+        OH:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,0].map(Boolean),
+        CB:[0,0,0,1, 0,0,0,0, 0,0,1,0, 0,0,0,0].map(Boolean),
+      },
+      d909: i === 0 ? {
+        BD:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,0,0].map(Boolean),
+        SD:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0].map(Boolean),
+        CP:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
+        LT:[0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,1].map(Boolean),
+        CH:[1,1,0,1, 1,1,0,1, 1,1,0,1, 1,1,0,1].map(Boolean),
+        OH:[0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0].map(Boolean),
+      } : {
+        BD:[1,0,0,0, 1,0,0,0, 1,0,0,0, 1,0,1,0].map(Boolean),
+        SD:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,1].map(Boolean),
+        CP:[0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0].map(Boolean),
+        LT:[0,0,0,1, 0,0,0,0, 0,0,1,0, 0,1,0,0].map(Boolean),
+        CH:[1,0,0,1, 1,0,0,1, 1,0,0,1, 1,0,0,1].map(Boolean),
+        OH:[0,0,1,0, 0,0,1,0, 0,0,1,0, 0,0,1,0].map(Boolean),
+      },
       pcf: [1,0.35,0.78,0.22,0.92,0.45,0.7,0.15,1,0.3,0.65,0.95,0.4,0.75,0.5,0.2],
     }));
 
@@ -409,9 +445,9 @@
     const QUAL_KEYS = Object.keys(CHORD_QUALITIES);
     const DUB_MINOR_CHORDS = [
       { on: true, root: 48, q: 'min7' }, { on: false, root: 48, q: 'min7' },
-      { on: true, root: 44, q: 'maj7' }, { on: false, root: 44, q: 'maj7' },
-      { on: true, root: 41, q: 'min7' }, { on: true, root: 43, q: 'sus4' },
-      { on: true, root: 43, q: 'min' },  { on: false, root: 48, q: '5' },
+      { on: false, root: 44, q: 'maj7' }, { on: false, root: 44, q: 'maj7' },
+      { on: false, root: 41, q: 'min7' }, { on: true, root: 44, q: 'maj7' },
+      { on: false, root: 43, q: 'min' },  { on: false, root: 48, q: '5' },
     ];
     const SKANK_CHORDS = [
       { on: false, root: 48, q: 'min7' }, { on: true, root: 48, q: 'min7' },
@@ -420,19 +456,19 @@
       { on: false, root: 43, q: 'min' },  { on: true, root: 43, q: 'sus2' },
     ];
     const state = {
-      playing: false, mode: 'PAT', bankIdx: 0, step: 0, bpm: 132, swing: 12, masterVol: 0.8,
+      playing: false, mode: 'PAT', bankIdx: 0, step: 0, bpm: 128, swing: 14, masterVol: 0.82,
       clipboard: null, songChain: [0, 0, 1, 1, 2, 2, 0, 1], songPos: 0,
       tb: [
-        { tune: 0, wave: 'sawtooth', cutoff: 380, reso: 13, envMod: 3200, decay: 0.22, accent: 0.78, level: 0.48, mute: false, solo: false, lastHz: null, sends: mkSends(0.35, 0.8, 0.6, 0.35, 0.2) },
-        { tune: 0, wave: 'square',   cutoff: 620, reso: 9,  envMod: 2600, decay: 0.18, accent: 0.65, level: 0.26, mute: false, solo: false, lastHz: null, sends: mkSends(0.15, 0.3, 0.8, 0.5, 0.3) },
+        { tune: 0, wave: 'sawtooth', cutoff: 340, reso: 13.5, envMod: 3400, decay: 0.21, accent: 0.82, level: 0.46, mute: false, solo: false, lastHz: null, sends: mkSends(0.35, 0.8, 0.6, 0.35, 0.2) },
+        { tune: 0, wave: 'square',   cutoff: 520, reso: 10,   envMod: 2400, decay: 0.16, accent: 0.6,  level: 0.22, mute: false, solo: false, lastHz: null, sends: mkSends(0.15, 0.3, 0.8, 0.5, 0.3) },
       ],
       dx7: {
-        mode: 'dx7', algo: 'dual', fmIndex: 2.2, ratio: 2.0, wobbleHz: 4.6, cutoff: 1600, reso: 6, decay: 0.45, level: 0.28,
+        mode: 'dx7', algo: 'dual', fmIndex: 1.8, ratio: 2.0, wobbleHz: 2.13, cutoff: 1250, reso: 4, decay: 0.38, level: 0.22,
         mute: false, solo: false, sends: mkSends(0.15, 0.25, 0.7, 0.55, 0.42),
         chords: DUB_MINOR_CHORDS.map((c) => ({ ...c })),
       },
-      u808: { kDec: 0.46, tone: 0.5, level: 0.66, mute: false, solo: false, sends: mkSends(0, 0, 0.9, 0.1, 0.12), voiceSends: mkDrumVoiceSends(ROWS_808) },
-      u909: { kDec: 0.32, tone: 0.62, level: 0.48, mute: false, solo: false, sends: mkSends(0.2, 0, 0.85, 0.18, 0.16), voiceSends: mkDrumVoiceSends(ROWS_909) },
+      u808: { kDec: 0.44, tone: 0.55, level: 0.52, mute: false, solo: false, sends: mkSends(0, 0, 0.9, 0.1, 0.12), voiceSends: mkDrumVoiceSends(ROWS_808) },
+      u909: { kDec: 0.30, tone: 0.65, level: 0.62, mute: false, solo: false, sends: mkSends(0.2, 0, 0.85, 0.18, 0.16), voiceSends: mkDrumVoiceSends(ROWS_909) },
       glitch: { held: new Set(), div: 0.25, tapeMs: 420, bits: 5, drive: 0.6, modHz: 240, delayFb: 0.62, mix: 0.95 },
       fx: { sat: true, pcf: true, chorus: false, comp: true, delay: true, reverb: true, limiter: true },
       fxDrive: 0.45, pcfMode: 'lowpass', pcfQ: 3.5, delayMix: 0.55, revMix: 0.5,
