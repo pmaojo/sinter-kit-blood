@@ -1,0 +1,26 @@
+namespace sinter_wasm
+
+test "rebirth fx rack processes DIST, PCF, persistent DELAY, and COMP GR" {
+    let n: u64 = 128u64
+    let st: [f32; 12] = [0.0; 12]
+    let d_l: [f32; 16384] = [0.0; 16384]
+    let d_r: [f32; 16384] = [0.0; 16384]
+    let z: [f32; 128] = [0.0; 128]
+    let hot: [f32; 128] = [0.85; 128]
+    let out_l: [f32; 128] = [0.0; 128]
+    let out_r: [f32; 128] = [0.0; 128]
+
+    let gr = sinter_rebirth_fx_process(
+        44100.0, 128.0,
+        0.7, 0.5,
+        0u32, 0.8, 0.5, 0.4, 0.7,
+        1u32, 0.5, 0.5,
+        1u32, 0.8, 0.2, 0.85,
+        mut st, mut d_l, mut d_r,
+        z, z, hot, hot, hot, hot, hot, hot, hot, hot,
+        mut out_l, mut out_r,
+    )
+    assert gr > 0.0
+    assert out_l[64] != 0.0
+    assert out_r[64] != 0.0
+}

@@ -1,0 +1,161 @@
+namespace sinter_wasm
+
+// Persistent-state RB-338 Master FX Rack running 100% in Blood WASM.
+// Uses caller-owned linear-memory state buffers so tails and filter/comp envelopes
+// persist continuously across audio blocks with ZERO heap allocations per block:
+//   state_f32 layout (len >= 12):
+//     [0] bq_l z1   [1] bq_l z2   [2] bq_r z1   [3] bq_r z2
+//     [4] comp env  [5] last gr_norm (0..1)
+//     [6] delay write_pos (as f32)
+//     [7] cached pcf_cut  [8] cached pcf_q  [9] cached pcf_mode
+//     [10] lpf_adaa_prev_l  [11] lpf_adaa_prev_r
+
+/// Processes per-bus stereo buffers through the REAL RB-338 FX chain:
+/// DIST (soft-tanh waveshaper) -> PCF (resonant Biquad LP/BP) -> DELAY (stereo ping-pong)
+/// -> COMP (stereo RMS/peak compressor with real GR output) -> soft Limiter.
+/// Adds all processed buses + `dry` into `out_l` / `out_r`.
+@export("sinter_rebirth_fx_process")
+pub fn sinter_rebirth_fx_process(
+    sr: f32,
+    bpm: f32,
+    // DIST params
+    dist_amt: f32,
+    dist_shape: f32,
+    // PCF params
+    pcf_is_bp: u32,
+    pcf_step_val: f32,
+    pcf_freq: f32,
+    pcf_q: f32,
+    pcf_amt: f32,
+    // DELAY params
+    dly_steps: u32,
+    dly_pan: f32,
+    dly_fb: f32,
+    // COMP params
+    comp_on: u32,
+    comp_ratio: f32,
+    comp_thres: f32,
+    master_vol: f32,
+    // Persistent state & ring buffers (caller-owned)
+    mut state_f32: [f32],
+    mut dly_buf_l: [f32],
+    mut dly_buf_r: [f32],
+    // Input buses (all same block length)
+    dry_l: [f32],
+    dry_r: [f32],
+    dist_l: [f32],
+    dist_r: [f32],
+    pcf_l: [f32],
+    pcf_r: [f32],
+    dly_in_l: [f32],
+    dly_in_r: [f32],
+    comp_l: [f32],
+    comp_r: [f32],
+    // Final stereo output
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> f32 {
+    let n = out_l.len()
+    if n == 0u64 || state_f32.len() < 12u64 { return 0.0 }
+    let sample_rate = if sr > 1000.0 { sr } else { 44100.0 }
+
+    // 1. Design PCF resonant Biquad (LP or BP)
+    let mode = if pcf_is_bp != 0u32 { sinter_dsp.BiquadMode.BandPass } else { sinter_dsp.BiquadMode.LowPass }
+    let base_hz = 120.0 + pcf_freq * 900.0
+    let range_hz = 5200.0 * pcf_amt
+    let cut_hz = (base_hz + range_hz * pcf_step_val * pcf_step_val).to_f64()
+    let clamped_cut = if cut_hz < 80.0 { 80.0 } else if cut_hz > (sample_rate.to_f64() * 0.44) { sample_rate.to_f64() * 0.44 } else { cut_hz }
+    let q_val = (0.7 + pcf_q * 9.0).to_f64()
+    let bq_l = sinter_dsp.Biquad.design(mode, clamped_cut, q_val, 0.0, sample_rate.to_f64())
+    let bq_r = bq_l
+    bq_l.z1 = state_f32[0].to_f64()
+    bq_l.z2 = state_f32[1].to_f64()
+    bq_r.z1 = state_f32[2].to_f64()
+    bq_r.z2 = state_f32[3].to_f64()
+
+    // 2. DIST drive/shape constants
+    let drive = 1.0 + dist_amt * 14.0
+    let shape_bias = (dist_shape - 0.5) * 0.35
+
+    // 3. Tempo-synced Delay constants
+    let cap = dly_buf_l.len()
+    let steps_f = if dly_steps < 1u32 { 1.0 } else if dly_steps > 8u32 { 8.0 } else { dly_steps.to_f64() }
+    let beat_div = steps_f * 0.25
+    let d_samp_base = sinter_dsp.sync_delay_samples(bpm.to_f64(), beat_div, sample_rate.to_f64()).to_u64()
+    let max_d = if cap > 4u64 { cap - 2u64 } else { 1u64 }
+    let d_len_l = if d_samp_base < 64u64 { 64u64 } else if d_samp_base > max_d { max_d } else { d_samp_base }
+    let offset_r = ((dly_pan - 0.5) * 0.4 * d_len_l.to_f32()).to_i64()
+    let r_raw = d_len_l.to_i64() + offset_r
+    let d_len_r = if r_raw < 64 { 64u64 } else if r_raw.to_u64() > max_d { max_d } else { r_raw.to_u64() }
+    let fb = if dly_fb < 0.0 { 0.0 } else if dly_fb > 0.88 { 0.88 } else { dly_fb }
+    let wpos: u64 = state_f32[6].to_u64() % (if cap > 0u64 { cap } else { 1u64 })
+
+    // 4. Compressor ballistics
+    let env: f32 = state_f32[4]
+    let thres_db = -36.0 + comp_thres * 30.0
+    let ratio = 1.0 + comp_ratio * 11.0
+    let max_gr_norm: f32 = 0.0
+    let atk_c = audio.tau_ms_coeff(6.0, sample_rate)
+    let rel_c = audio.tau_ms_coeff(110.0, sample_rate)
+
+    for i in 0..n {
+        // DIST bus: asymmetric soft-tanh waveshaper
+        let dl = dist_l[i]
+        let dr = dist_r[i]
+        let wd_l = audio.tanh7(dl * drive + shape_bias * dl * dl) * 0.82
+        let wd_r = audio.tanh7(dr * drive + shape_bias * dr * dr) * 0.82
+
+        // PCF bus: resonant Biquad LP/BP
+        let wp_l = bq_l.process_sample(pcf_l[i])
+        let wp_r = bq_r.process_sample(pcf_r[i])
+
+        // DELAY bus: persistent stereo ping-pong
+        let del_out_l: f32 = 0.0
+        let del_out_r: f32 = 0.0
+        if cap > 64u64 {
+            let rl = (wpos + cap - d_len_l) % cap
+            let rr = (wpos + cap - d_len_r) % cap
+            del_out_l = dly_buf_l[rl]
+            del_out_r = dly_buf_r[rr]
+            dly_buf_l[wpos] = dly_in_l[i] + del_out_r * fb
+            dly_buf_r[wpos] = dly_in_r[i] + del_out_l * fb
+            wpos = (wpos + 1u64) % cap
+        }
+
+        // Sum into COMP bus vs un-compressed sum
+        let cl = comp_l[i]
+        let cr = comp_r[i]
+        if comp_on != 0u32 {
+            let al = if cl < 0.0 { -cl } else { cl }
+            let ar = if cr < 0.0 { -cr } else { cr }
+            let pk = if al > ar { al } else { ar }
+            let coeff = if pk > env { atk_c } else { rel_c }
+            env = env + coeff * (pk - env)
+            let x = if env < 0.00001 { 0.00001 } else { env }
+            let env_db = 8.6858896 * std.f32.ln(x)
+            let over = env_db - thres_db
+            if over > 0.0 {
+                let gr_db = over * (1.0 - 1.0 / ratio)
+                let gr_lin = audio.fast_exp(-gr_db * 0.11512925)
+                cl = cl * gr_lin
+                cr = cr * gr_lin
+                let gn = gr_db / 18.0
+                if gn > max_gr_norm { max_gr_norm = gn }
+            }
+        }
+
+        let sum_l = (dry_l[i] + wd_l + wp_l + del_out_l + cl) * master_vol
+        let sum_r = (dry_r[i] + wd_r + wp_r + del_out_r + cr) * master_vol
+        out_l[i] = audio.tanh7(sum_l) * 0.96
+        out_r[i] = audio.tanh7(sum_r) * 0.96
+    }
+
+    state_f32[0] = bq_l.z1.to_f32()
+    state_f32[1] = bq_l.z2.to_f32()
+    state_f32[2] = bq_r.z1.to_f32()
+    state_f32[3] = bq_r.z2.to_f32()
+    state_f32[4] = env
+    state_f32[5] = if max_gr_norm > 1.0 { 1.0 } else { max_gr_norm }
+    state_f32[6] = wpos.to_f32()
+    state_f32[5]
+}

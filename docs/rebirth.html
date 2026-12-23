@@ -430,7 +430,11 @@
       pcf: [1,0.35,0.78,0.22,0.92,0.45,0.7,0.15,1,0.3,0.65,0.95,0.4,0.75,0.5,0.2],
     }));
 
-    const mkMix = (level = 0.5, pan = 0, delay = 0.2, dist = false, pcf = false, comp = true) => ({ level, pan, delay, dist, pcf, comp });
+    const mkMix = (level = 0.5, pan = 0, delay = 0.2, dist = false, pcf = false, comp = true) => ({ level, pan, delay, dist, pcf, comp, mute: false });
+    const mkDrumVoices = (rows, defDec, defTone) => Object.fromEntries(rows.map((r) => [
+      r,
+      { level: r === 'OH' ? 0.65 : (r === 'CH' ? 0.72 : (r === 'CB' ? 0.62 : 0.9)), decay: r === 'BD' ? defDec : (r === 'OH' ? 0.30 : (r === 'CH' ? 0.06 : 0.22)), tone: defTone, mute: false },
+    ]));
     const state = {
       playing: false, mode: 'PAT', bankIdx: 0, patIdx: 0, step: 0, bar: 1, bpm: 128, shuffle: 14, masterVol: 0.82,
       masterComp: true, pcfMode: 'LP', pcfFreq: 0.55, pcfQ: 0.45, pcfAmt: 0.7, pcfDec: 0.4,
@@ -440,8 +444,8 @@
         { wave: 'saw', tune: 0, cutoff: 340, reso: 13.5, envMod: 3400, decay: 0.21, accent: 0.82, mix: mkMix(0.46, -0.15, 0.25, true, true, true) },
         { wave: 'sq',  tune: 0, cutoff: 520, reso: 10.0, envMod: 2400, decay: 0.16, accent: 0.62, mix: mkMix(0.24,  0.18, 0.38, false, false, true) },
       ],
-      u808: { kDec: 0.44, tone: 0.55, mix: mkMix(0.54, 0.0, 0.12, false, false, true) },
-      u909: { kDec: 0.30, tone: 0.65, mix: mkMix(0.64, 0.0, 0.10, false, false, true) },
+      u808: { kDec: 0.44, tone: 0.55, mix: mkMix(0.54, 0.0, 0.12, false, false, true), voices: mkDrumVoices(ROWS_808, 0.44, 0.55) },
+      u909: { kDec: 0.30, tone: 0.65, mix: mkMix(0.64, 0.0, 0.10, false, false, true), voices: mkDrumVoices(ROWS_909, 0.30, 0.65) },
       chord: {
         bankIdx: 0, synthMode: 0, algo: 1, scaleLock: true, scaleRoot: 0, scaleId: 1,
         inversion: 4, fmIndex: 1.8, ratio: 2.0, wobbleHz: 2.13, cutoff: 1280, reso: 4.5, strumMs: 0,
@@ -454,10 +458,10 @@
 
     // ---------- Blood WASM Audio + Vector UI Engine ----------
     let ctx, outNode, analyser, bloodEx = null, bloodReady = false, bloodLoading = null;
-    const UI_MAX_CMDS = 64, VOICE_MAX_LEN = 24576, BLOCK_LEN = 2048;
+    const UI_MAX_CMDS = 64, VOICE_MAX_LEN = 24576, BLOCK_LEN = 4096;
     let wVoiceL = 0, wVoiceR = 0, wCmds = 0, wCols = 0, lastMasterPeak = 0;
     const activeVoices = [], voiceCache = new Map();
-    const cachePut = (k, v) => { if (voiceCache.size >= 96) voiceCache.delete(voiceCache.keys().next().value); voiceCache.set(k, v); };
+    const cachePut = (k, v) => { if (voiceCache.size >= 128) voiceCache.delete(voiceCache.keys().next().value); voiceCache.set(k, v); };
 
     function hexToRgba(c) {
       if (typeof c === 'number') return c >>> 0;
@@ -522,6 +526,11 @@
     }
     const drawLed = (cv, on) => { if (bloodReady) execBloodDraw(cv, bloodEx.sinter_ui_led(on ? 1 : 0, 0xff3c24ff, cv.width, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS)); };
 
+    const DLY_CAP = 65536;
+    let wFxState = 0, wDlyBufL = 0, wDlyBufR = 0, wOutL = 0, wOutR = 0;
+    let wDryL = 0, wDryR = 0, wDistL = 0, wDistR = 0, wPcfL = 0, wPcfR = 0, wDlyInL = 0, wDlyInR = 0, wCompL = 0, wCompR = 0;
+    let lastGrNorm = 0;
+
     async function ensureWasm() {
       if (bloodReady) return true;
       if (bloodLoading) return bloodLoading;
@@ -531,12 +540,24 @@
           const res = await fetch('sinter_engines.wasm');
           const inst = await WebAssembly.instantiate(await res.arrayBuffer(), {});
           const ex = inst.instance.exports;
-          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_chord_render) throw new Error('Missing exports');
+          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_chord_render || !ex.sinter_rebirth_fx_process) {
+            throw new Error('Missing exports');
+          }
           bloodEx = ex;
           wVoiceL = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
           wVoiceR = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
           wCmds = ex.blood_alloc(UI_MAX_CMDS * 7 * 4, 4);
           wCols = ex.blood_alloc(UI_MAX_CMDS * 4, 4);
+          wFxState = ex.blood_alloc(16 * 4, 4);
+          wDlyBufL = ex.blood_alloc(DLY_CAP * 4, 4);
+          wDlyBufR = ex.blood_alloc(DLY_CAP * 4, 4);
+          const bBytes = BLOCK_LEN * 4;
+          wDryL = ex.blood_alloc(bBytes, 4); wDryR = ex.blood_alloc(bBytes, 4);
+          wDistL = ex.blood_alloc(bBytes, 4); wDistR = ex.blood_alloc(bBytes, 4);
+          wPcfL = ex.blood_alloc(bBytes, 4); wPcfR = ex.blood_alloc(bBytes, 4);
+          wDlyInL = ex.blood_alloc(bBytes, 4); wDlyInR = ex.blood_alloc(bBytes, 4);
+          wCompL = ex.blood_alloc(bBytes, 4); wCompR = ex.blood_alloc(bBytes, 4);
+          wOutL = ex.blood_alloc(bBytes, 4); wOutR = ex.blood_alloc(bBytes, 4);
           bloodReady = true;
           badge.textContent = 'BLOOD WASM: AUDIO+UI';
           knobDrawers.forEach((f) => f());
@@ -551,6 +572,22 @@
       })();
       return bloodLoading;
     }
+    let fxMemBuf = null, fxV = null;
+    function getFxViews(n) {
+      const mem = bloodEx.memory.buffer;
+      if (fxMemBuf !== mem || !fxV || fxV.dryL.length !== n) {
+        fxMemBuf = mem;
+        fxV = {
+          dryL: new Float32Array(mem, wDryL, n), dryR: new Float32Array(mem, wDryR, n),
+          distL: new Float32Array(mem, wDistL, n), distR: new Float32Array(mem, wDistR, n),
+          pcfL: new Float32Array(mem, wPcfL, n), pcfR: new Float32Array(mem, wPcfR, n),
+          dlyInL: new Float32Array(mem, wDlyInL, n), dlyInR: new Float32Array(mem, wDlyInR, n),
+          compL: new Float32Array(mem, wCompL, n), compR: new Float32Array(mem, wCompR, n),
+          outL: new Float32Array(mem, wOutL, n), outR: new Float32Array(mem, wOutR, n),
+        };
+      }
+      return fxV;
+    }
     function ensureAudio() {
       ensureWasm();
       if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -558,42 +595,65 @@
       outNode = ctx.createScriptProcessor(BLOCK_LEN, 0, 2);
       outNode.onaudioprocess = (ev) => {
         const outL = ev.outputBuffer.getChannelData(0), outR = ev.outputBuffer.getChannelData(1);
-        const n = outL.length;
-        for (let i = 0; i < n; i++) { outL[i] = 0; outR[i] = 0; }
-        const mg = state.masterVol;
-        for (let v = activeVoices.length - 1; v >= 0; v--) {
-          const vo = activeVoices[v], take = Math.min(n, vo.l.length - vo.pos);
-          const gl = mg * vo.panL, gr = mg * vo.panR;
-          for (let i = 0; i < take; i++) { outL[i] += vo.l[vo.pos + i] * gl; outR[i] += vo.r[vo.pos + i] * gr; }
+        const n = Math.min(BLOCK_LEN, outL.length);
+        if (!bloodReady) { outL.fill(0); outR.fill(0); return; }
+        const v = getFxViews(n);
+        v.dryL.fill(0); v.dryR.fill(0); v.distL.fill(0); v.distR.fill(0);
+        v.pcfL.fill(0); v.pcfR.fill(0); v.dlyInL.fill(0); v.dlyInR.fill(0);
+        v.compL.fill(0); v.compR.fill(0);
+
+        for (let vi = activeVoices.length - 1; vi >= 0; vi--) {
+          const vo = activeVoices[vi], take = Math.min(n, vo.l.length - vo.pos);
+          const mix = vo.mix;
+          if (!mix.mute) {
+            const ang = (mix.pan + 1) * 0.25 * Math.PI;
+            const pl = Math.cos(ang), pr = Math.sin(ang);
+            const tL = mix.dist ? v.distL : (mix.pcf ? v.pcfL : (mix.comp ? v.compL : v.dryL));
+            const tR = mix.dist ? v.distR : (mix.pcf ? v.pcfR : (mix.comp ? v.compR : v.dryR));
+            const dlySend = mix.delay || 0;
+            for (let i = 0; i < take; i++) {
+              const sl = vo.l[vo.pos + i] * pl, sr = vo.r[vo.pos + i] * pr;
+              tL[i] += sl; tR[i] += sr;
+              if (dlySend > 0.01) { v.dlyInL[i] += sl * dlySend; v.dlyInR[i] += sr * dlySend; }
+            }
+          }
           vo.pos += take;
-          if (vo.pos >= vo.l.length) activeVoices.splice(v, 1);
+          if (vo.pos >= vo.l.length) activeVoices.splice(vi, 1);
         }
-        let peak = 0;
-        for (let i = 0; i < n; i++) {
-          const l = Math.max(-0.98, Math.min(0.98, outL[i])), r = Math.max(-0.98, Math.min(0.98, outR[i]));
-          outL[i] = l; outR[i] = r;
-          peak = Math.max(peak, Math.abs(l), Math.abs(r));
-        }
-        lastMasterPeak = peak;
+
+        const pcfVal = curPat().pcf[state.step % 16] ?? 0.5;
+        lastGrNorm = bloodEx.sinter_rebirth_fx_process(
+          ctx.sampleRate, state.bpm,
+          state.distAmt, state.distShape,
+          state.pcfMode === 'BP' ? 1 : 0, pcfVal, state.pcfFreq, state.pcfQ, state.pcfAmt,
+          state.dlySteps, state.dlyPan, state.dlyFb,
+          state.masterComp ? 1 : 0, state.compRatio, state.compThres, state.masterVol,
+          wFxState, 16, wDlyBufL, DLY_CAP, wDlyBufR, DLY_CAP,
+          wDryL, n, wDryR, n, wDistL, n, wDistR, n, wPcfL, n, wPcfR, n,
+          wDlyInL, n, wDlyInR, n, wCompL, n, wCompR, n, wOutL, n, wOutR, n
+        );
+        const rv = getFxViews(n);
+        outL.set(rv.outL);
+        outR.set(rv.outR);
       };
       analyser = ctx.createAnalyser(); analyser.fftSize = 256;
       outNode.connect(analyser).connect(ctx.destination);
     }
     function pushVoice(l, r, mix, meta) {
       if (activeVoices.length >= 24) activeVoices.shift();
-      const ang = (mix.pan + 1) * 0.25 * Math.PI;
-      activeVoices.push({ l, r, pos: 0, panL: Math.cos(ang), panR: Math.sin(ang), meta: meta || null });
+      activeVoices.push({ l, r, pos: 0, mix, meta: meta || null });
     }
     const copyStereo = (len) => {
       const m = bloodEx.memory.buffer;
       return [new Float32Array(m, wVoiceL, len).slice(), new Float32Array(m, wVoiceR, len).slice()];
     };
+    const quantLen = (samples) => Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(samples / 2048) * 2048));
 
     function trig303(idx, s, sd) {
       const cfg = state.tb[idx];
-      if (!bloodReady || !s.active) return;
+      if (!bloodReady || !s.active || cfg.mix.mute) return;
       const sr = ctx ? ctx.sampleRate : 44100;
-      const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * Math.max(sd * 1.15, cfg.decay))));
+      const len = quantLen(sr * Math.max(sd * 1.15, cfg.decay));
       const note = Math.max(12, Math.min(108, Math.round(s.note + cfg.tune)));
       const reso = Math.max(0.05, Math.min(0.95, cfg.reso / 18));
       const key = `303:${idx}:${note}:${s.accent?1:0}:${s.slide?1:0}:${cfg.wave}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.decay.toFixed(2)}:${cfg.mix.level.toFixed(2)}:${len}`;
@@ -606,31 +666,34 @@
       pushVoice(pair[0], pair[1], cfg.mix);
     }
     function trigDrum(is909, row, cfg) {
-      if (!bloodReady || cfg.mix.level <= 0.001) return;
+      if (!bloodReady || cfg.mix.mute || cfg.mix.level <= 0.001) return;
+      const vCfg = (cfg.voices && cfg.voices[row]) ? cfg.voices[row] : { level: 1, decay: cfg.kDec, tone: cfg.tone, mute: false };
+      if (vCfg.mute || vCfg.level <= 0.001) return;
       const sr = ctx ? ctx.sampleRate : 44100, kitId = is909 ? 909 : 808;
       if (row === 'CH') {
         for (let i = activeVoices.length - 1; i >= 0; i--) {
           const m = activeVoices[i].meta; if (m && m.kitId === kitId && m.row === 'OH') activeVoices.splice(i, 1);
         }
       }
-      const dur = row === 'BD' ? Math.max(0.18, cfg.kDec) : (row === 'OH' ? 0.30 : (row === 'CH' ? 0.055 : 0.22));
-      const len = Math.min(VOICE_MAX_LEN, Math.max(1024, Math.round(sr * dur))), midi = DRUM_MIDI[row] ?? 36;
-      const key = `drm:${kitId}:${midi}:${cfg.kDec.toFixed(2)}:${cfg.tone.toFixed(2)}:${cfg.mix.level.toFixed(2)}:${len}`;
+      const len = quantLen(sr * Math.max(0.08, vCfg.decay));
+      const midi = DRUM_MIDI[row] ?? 36;
+      const lvl = vCfg.level * cfg.mix.level;
+      const key = `drm:${kitId}:${midi}:${vCfg.decay.toFixed(2)}:${vCfg.tone.toFixed(2)}:${lvl.toFixed(2)}:${len}`;
       let pair = voiceCache.get(key);
       if (!pair) {
-        const got = bloodEx.sinter_rebirth_drum_render(is909?1:0, midi, 0.9, cfg.kDec, cfg.tone, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
+        const got = bloodEx.sinter_rebirth_drum_render(is909?1:0, midi, 0.9, vCfg.decay, vCfg.tone, lvl, sr, wVoiceL, len, wVoiceR, len);
         if (got <= 0) return;
         pair = copyStereo(got); cachePut(key, pair);
       }
       pushVoice(pair[0], pair[1], cfg.mix, { kitId, row });
     }
-    function trigChord(chStep, sd) {
+    function trigChord(chStep) {
       const cfg = state.chord;
-      if (!bloodReady || !chStep || !chStep.on) return;
+      if (!bloodReady || cfg.mix.mute || !chStep || !chStep.on) return;
       const sr = ctx ? ctx.sampleRate : 44100;
-      const len = Math.min(14000, Math.max(2048, Math.round(sr * Math.max(0.2, sd * 2.1))));
+      const len = 10240;
       const reso = Math.max(0.05, Math.min(0.92, cfg.reso / 16));
-      const key = `ch:${cfg.synthMode}:${cfg.algo}:${chStep.root}:${chStep.type}:${cfg.inversion}:${cfg.scaleId}:${cfg.scaleRoot}:${cfg.scaleLock?1:0}:${cfg.fmIndex.toFixed(1)}:${cfg.ratio.toFixed(1)}:${cfg.wobbleHz.toFixed(1)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.mix.level.toFixed(2)}:${len}`;
+      const key = `ch:${cfg.synthMode}:${cfg.algo}:${chStep.root}:${chStep.type}:${cfg.inversion}:${cfg.scaleId}:${cfg.scaleRoot}:${cfg.scaleLock?1:0}:${cfg.fmIndex.toFixed(1)}:${cfg.ratio.toFixed(1)}:${cfg.wobbleHz.toFixed(1)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.mix.level.toFixed(2)}`;
       let pair = voiceCache.get(key);
       if (!pair) {
         const got = bloodEx.sinter_rebirth_chord_render(cfg.synthMode, cfg.algo, chStep.root, chStep.type, cfg.inversion, cfg.scaleId, cfg.scaleRoot, cfg.scaleLock?1:0, cfg.fmIndex, cfg.ratio, cfg.wobbleHz, cfg.cutoff, reso, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
@@ -701,8 +764,8 @@
       const f = document.createElement('canvas'); f.width = 28; f.height = 34; f.style.cursor = 'ns-resize';
       makeFader(f, () => mix.level, (n) => { mix.level = n; }, '#4fa832');
       m.appendChild(f);
-      const swRow = document.createElement('div'); swRow.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:2px;width:100%;';
-      [['D', 'dist', 'on', 'DIST'], ['P', 'pcf', 'on', 'PCF'], ['C', 'comp', 'comp-on', 'COMP']].forEach(([lbl, k, cls, tip]) => {
+      const swRow = document.createElement('div'); swRow.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:2px;width:100%;';
+      [['D', 'dist', 'on', 'DIST'], ['P', 'pcf', 'on', 'PCF'], ['C', 'comp', 'comp-on', 'COMP'], ['M', 'mute', 'red-on', 'MUTE']].forEach(([lbl, k, cls, tip]) => {
         const b = document.createElement('button'); b.className = 'fx-toggle' + (mix[k] ? ' ' + cls : ''); b.textContent = lbl; b.title = tip;
         b.onclick = () => { mix[k] = !mix[k]; b.classList.toggle(cls, mix[k]); };
         swRow.appendChild(b);
@@ -755,21 +818,35 @@
       const row = document.createElement('div'); row.className = 'unit-row';
       const face = document.createElement('div'); face.className = is909 ? 'face-909' : 'face-808';
       const selKey = is909 ? 'sel909' : 'sel808';
+      const selVoice = state[selKey];
+      const vCfg = cfg.voices[selVoice];
       const top = document.createElement('div'); top.className = 'top-knobs';
-      const tabs = document.createElement('div'); tabs.className = 'voice-tabs';
+      const chStrip = document.createElement('div'); chStrip.style.cssText = 'display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap;';
+      const acc = is909 ? '#e86b24' : '#e03a2a';
       rows.forEach((v) => {
-        const b = document.createElement('button'); b.className = 'v-tab' + (state[selKey] === v ? ' on' : ''); b.textContent = v;
-        b.onclick = () => { state[selKey] = v; renderDrum(id, is909, rows, cfg, data); }; tabs.appendChild(b);
+        const vc = cfg.voices[v];
+        const col = document.createElement('div'); col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:2px;';
+        col.appendChild(makeKnob({ label: '', size: 26, get: () => vc.level, set: (n) => { vc.level = n; }, fmt: () => '', accent: acc, cap: is909 ? '#2c2b28' : '#7e1e18', light: is909 }));
+        const b = document.createElement('button');
+        b.className = 'v-tab' + (selVoice === v ? ' on' : '');
+        b.textContent = v;
+        if (vc.mute) b.style.opacity = '0.45';
+        b.onclick = () => { state[selKey] = v; renderDrum(id, is909, rows, cfg, data); };
+        col.appendChild(b);
+        chStrip.appendChild(col);
       });
-      const kr = document.createElement('div'); kr.className = 'knob-row';
-      kr.append(
-        makeKnob({ label: 'BD DEC', size: 28, get: () => (cfg.kDec - 0.14) / 0.76, set: (n) => { cfg.kDec = 0.14 + n * 0.76; }, accent: is909 ? '#e86b24' : '#e03a2a', light: is909 }),
-        makeKnob({ label: 'TONE', size: 28, get: () => cfg.tone, set: (n) => { cfg.tone = n; }, accent: is909 ? '#e86b24' : '#e03a2a', light: is909 }),
+      const selEd = document.createElement('div'); selEd.style.cssText = 'display:flex;align-items:center;gap:6px;padding-left:8px;border-left:1px solid rgba(128,128,128,0.28);';
+      selEd.append(
+        makeKnob({ label: `${selVoice} DEC`, size: 28, get: () => (vCfg.decay - 0.05) / 0.85, set: (n) => { vCfg.decay = 0.05 + n * 0.85; }, fmt: () => `${Math.round(vCfg.decay * 1000)}`, accent: acc, light: is909 }),
+        makeKnob({ label: `${selVoice} TONE`, size: 28, get: () => vCfg.tone, set: (n) => { vCfg.tone = n; }, accent: acc, light: is909 }),
       );
+      const mBtn = document.createElement('button'); mBtn.className = 'sq-btn' + (vCfg.mute ? ' red-on' : ''); mBtn.textContent = vCfg.mute ? 'MUTED' : 'MUTE';
+      mBtn.onclick = () => { vCfg.mute = !vCfg.mute; renderDrum(id, is909, rows, cfg, data); };
+      selEd.appendChild(mBtn);
       const tag = document.createElement('span'); tag.className = 'unit-badge'; tag.textContent = is909 ? 'TR-909' : 'TR-808';
-      top.append(tabs, kr, tag);
+      top.append(chStrip, selEd, tag);
       const sg = document.createElement('div'); sg.className = 'drum-steps';
-      const curRow = data[state[selKey]];
+      const curRow = data[selVoice];
       for (let si = 0; si < 16; si++) {
         const b = document.createElement('button');
         b.className = 'd-pad' + (is909 ? ' d-pad-909' : '') + (curRow[si] ? ' on' : '');
@@ -899,8 +976,7 @@
         execBloodDraw(vuR, bloodEx.sinter_ui_led_vu(vu * 0.96, pk * 0.98, vuR.width, vuR.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
         execBloodDraw(nL, bloodEx.sinter_ui_analog_vu(vu, nL.width, nL.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
         execBloodDraw(nR, bloodEx.sinter_ui_analog_vu(vu * 0.94, nR.width, nR.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
-        const gr = Math.min(1, Math.max(0, (lastMasterPeak - 0.72) * 3.5));
-        execBloodDraw(grVu, bloodEx.sinter_ui_horiz_vu(gr, 1, grVu.width, grVu.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
+        execBloodDraw(grVu, bloodEx.sinter_ui_horiz_vu(lastGrNorm, 1, grVu.width, grVu.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
       }
     }
 
