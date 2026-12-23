@@ -2,6 +2,12 @@
 
 An open-source **100% Blood SDK** for building professional audio applications and instruments, built directly on Blood's official packages (`pkg/ui`, `pkg/audio`, `pkg/yaml`, `pkg/verify`) and typed effects.
 
+## Live Demos & Native App
+
+- **[ReBirth RB-338 + DX7 + Glitch FX Demo (Web)](https://pmaojo.github.io/sinter-kit-blood/rebirth.html)** — 2× TB-303 (`Acid303`), TR-808, TR-909, DX7/CZ/WT/Wobble chord synth, and master-insert `GlitchRack`. Both DSP audio and all vector canvas widgets (knobs, analog needle VUs, LED VUs, LEDs, XY pad, scope, spectrum) execute directly in `docs/sinter_engines.wasm` (standalone Blood WASM, zero imports).
+- **[Sinter Kit Landing Page](https://pmaojo.github.io/sinter-kit-blood/)** — 12 instruments × 9 hardware themes + real Blood-generated SVGs (`docs/rebirth_silver.svg`, `docs/rebirth_dark.svg`).
+- **Native macOS App (Blood)**: `apps/rebirth_app` uses `sinter_ui` + `ui.app.run` directly (zero HTML/JS). Package with `./scripts/build-macos-app.sh` or build automatically via GitHub Actions (`.github/workflows/macos-app.yml`).
+
 ## Workspace layout (DAW-ready Blood SDK)
 
 - `pkg/sinter_protocol`: opaque IDs, physical/normalized `ParamSpec` curves, sample-accurate `EngineEvent`, and `AudioTelemetry`.
@@ -16,8 +22,9 @@ An open-source **100% Blood SDK** for building professional audio applications a
 - `pkg/sinter_instruments`: all 12 built-in `SynthEngine`s + ReBirth-grade `Acid303`, `AcidPattern`/`AcidBank` (`A1..B4`), `ClassicDrumMachine` (`Tr808` / `Tr909`, 11 voices + hi-hat choke + per-voice `DrumVoiceSend`/`DrumFxBuses`), and `Dx7ChordSynth` (6-op DX7 FM, CZ Phase Distortion, Wavetable, Wobble Sub), all verified by `assert_engine_contract`.
 - `pkg/sinter_sdk`: unified facade with declarative panel JSON and offline WAV bounce over `audio.core`.
 - `apps/hello_synth`: vertical-slice polyphonic subtractive synth using `sinter_synth` + `audio.LadderFilter` + `sinter_ui` + `ui.app` (supports `--svg` headless panel export).
-- `apps/sinter_cli`: CLI tool (`version`, `catalog`, `panel [theme] [out.svg]`).
-- `apps/sinter_wasm`: WebAssembly / C-ABI cdylib exporting all 12 Blood instrument engines (`18 KB` gzipped `.wasm`).
+- `apps/rebirth_app`: native desktop ReBirth RB-338 + DX7 + Glitch FX UI app built directly with `sinter_ui` + `ui.app.run` (zero HTML/JS).
+- `apps/sinter_cli`: CLI tool (`version`, `catalog`, `panel [theme] [out.svg]`, `rebirth-panel [theme] [out.svg]`).
+- `apps/sinter_wasm`: standalone WebAssembly cdylib exporting all 12 engines, ReBirth/DX7/Glitch DSP (`sinter_rebirth_*`), and pure vector UI draw commands (`sinter_ui_*`).
 - `bench/dubstep_vs_rust`: apples-to-apples Rust vs. Blood (`std.f64`, `audio.fast_math`, and zero-unsafe `std.simd.f32x4`) Dubstep Synth + 6 FX benchmark.
 
 ## Quick start

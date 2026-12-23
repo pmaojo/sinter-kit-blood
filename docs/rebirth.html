@@ -537,6 +537,7 @@
           setWasmBadge('BLOOD WASM: AUDIO+UI', true);
           knobDrawers.forEach((fn) => fn());
           drawLed(document.getElementById('beatLed'), false);
+          drawXyPad();
           return true;
         } catch (err) {
           setWasmBadge('BLOOD WASM: ERROR', false);
@@ -1049,15 +1050,9 @@
     const xyPad = document.getElementById('xyPad');
     let xyX = 0.35, xyY = 0.25, xyDrag = false;
     function drawXyPad() {
-      const c = xyPad.getContext('2d'), w = xyPad.width, h = xyPad.height, p = 6;
-      const px = p + xyX * (w - p * 2), py = p + (1 - xyY) * (h - p * 2);
-      c.clearRect(0, 0, w, h);
-      c.strokeStyle = '#2e3440'; c.lineWidth = 1;
-      c.beginPath(); c.moveTo(w / 2, p); c.lineTo(w / 2, h - p); c.moveTo(p, h / 2); c.lineTo(w - p, h / 2); c.stroke();
-      c.strokeStyle = 'rgba(42,224,198,0.45)';
-      c.beginPath(); c.moveTo(px, p); c.lineTo(px, h - p); c.moveTo(p, py); c.lineTo(w - p, py); c.stroke();
-      c.strokeStyle = '#2ae0c6'; c.lineWidth = 2;
-      c.beginPath(); c.arc(px, py, 5, 0, Math.PI * 2); c.stroke();
+      if (!bloodReady) return;
+      const n = bloodEx.sinter_ui_xy_pad(xyX, xyY, xyPad.width, xyPad.height, 0x2ae0c6ff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+      execBloodDraw(xyPad, n);
     }
     function applyXy(e) {
       const r = xyPad.getBoundingClientRect();

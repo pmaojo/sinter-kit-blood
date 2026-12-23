@@ -1,0 +1,78 @@
+namespace sinter_wasm
+
+/// Returns the authentic TR-808 step-button RGBA color (`0xRRGGBBAA`) by 0-based step index:
+/// 0..3 Red, 4..7 Orange, 8..11 Yellow, 12..15 Off-White.
+@export("sinter_ui_tr808_step_color")
+pub fn sinter_ui_tr808_step_color(step_idx: u32) -> u32 {
+    let g = (step_idx % 16u32) / 4u32
+    if g == 0u32 {
+        0xD93829FFu32
+    } else if g == 1u32 {
+        0xE67824FFu32
+    } else if g == 2u32 {
+        0xE8C82EFFu32
+    } else {
+        0xEDEAE2FFu32
+    }
+}
+
+/// Hardware XY modulation pad encoded in Blood WASM.
+@export("sinter_ui_xy_pad")
+pub fn sinter_ui_xy_pad(
+    x_norm: f32,
+    y_norm: f32,
+    w: f32,
+    h: f32,
+    accent_rgba: u32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let xn = clamp01(x_norm)
+    let yn = clamp01(y_norm)
+    let pad: f32 = 6.0
+    let px = pad + xn * (w - pad * 2.0)
+    let py = pad + (1.0 - yn) * (h - pad * 2.0)
+    let c: u64 = 0u64
+    // Recessed screen background + border
+    c = push_cmd(mut cmds, mut cols, c, 1.0, 0.0, 0.0, w, h, 3.0, 0.0, 0x0B0F14FFu32)
+    c = push_cmd(mut cmds, mut cols, c, 2.0, 0.5, 0.5, w - 1.0, h - 1.0, 3.0, 1.0, 0x2B2F36FFu32)
+    // Center crosshair guides
+    c = push_cmd(mut cmds, mut cols, c, 6.0, w * 0.5, pad, w * 0.5, h - pad, 1.0, 0.0, 0x2E3440FFu32)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, pad, h * 0.5, w - pad, h * 0.5, 1.0, 0.0, 0x2E3440FFu32)
+    // Active target hairlines
+    let dim_acc = (accent_rgba & 0xFFFFFF00u32) | 0x73u32
+    c = push_cmd(mut cmds, mut cols, c, 6.0, px, pad, px, h - pad, 1.0, 0.0, dim_acc)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, pad, py, w - pad, py, 1.0, 0.0, dim_acc)
+    // Puck glow + ring
+    c = push_cmd(mut cmds, mut cols, c, 3.0, px, py, 5.5, 0.0, 0.0, 0.0, (accent_rgba & 0xFFFFFF00u32) | 0x38u32)
+    c = push_cmd(mut cmds, mut cols, c, 4.0, px, py, 4.8, 1.8, 0.0, 0.0, accent_rgba)
+    c.to_u32()
+}
+
+/// Hardware vertical fader encoded in Blood WASM.
+@export("sinter_ui_fader")
+pub fn sinter_ui_fader(
+    norm: f32,
+    w: f32,
+    h: f32,
+    accent_rgba: u32,
+    cap_rgba: u32,
+    track_rgba: u32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let t = clamp01(norm)
+    let cx = w * 0.5
+    let top_y: f32 = 8.0
+    let bot_y = h - 8.0
+    let ty = bot_y - t * (bot_y - top_y)
+    let c: u64 = 0u64
+    // Recessed slot + active fill
+    c = push_cmd(mut cmds, mut cols, c, 6.0, cx, top_y, cx, bot_y, 5.0, 0.0, track_rgba)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, cx, bot_y, cx, ty, 3.0, 0.0, accent_rgba)
+    // Cap body + center line
+    c = push_cmd(mut cmds, mut cols, c, 1.0, cx - 12.0, ty - 6.0, 24.0, 12.0, 2.0, 0.0, cap_rgba)
+    c = push_cmd(mut cmds, mut cols, c, 2.0, cx - 12.0, ty - 6.0, 24.0, 12.0, 2.0, 1.2, 0xFFFFFF44u32)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, cx - 9.0, ty, cx + 9.0, ty, 1.8, 0.0, 0xF8FAFCFFu32)
+    c.to_u32()
+}
