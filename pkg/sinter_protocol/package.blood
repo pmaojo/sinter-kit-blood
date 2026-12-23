@@ -1,0 +1,17 @@
+/// `sinter_protocol`: shared IDs, parameter specs, engine events, and audio telemetry.
+Package {
+    name: "sinter_protocol"
+    caps: []
+    batches: [
+        Batch {
+            name: "sinter_protocol"
+            include: ["pkg/sinter_protocol/*.blood"]
+            exclude: ["pkg/sinter_protocol/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_protocol/*_tests.blood"]
+        }
+    ]
+}

@@ -1,0 +1,7 @@
+.blood/
+blood-cache/
+*.o
+*.out
+*.png
+*.wav
+target/

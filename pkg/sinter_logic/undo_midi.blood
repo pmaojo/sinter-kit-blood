@@ -1,0 +1,134 @@
+namespace sinter_logic
+
+/// Reversible parameter edit recorded in the undo history.
+@derive(Copy, Eq)
+pub struct ParamEdit {
+    pub param: sinter_protocol.ParamId,
+    pub before: f32,
+    pub after: f32,
+    pub timestamp_ms: u64,
+}
+
+/// Undo/redo stack with time-window coalescing for continuous knob/fader gestures.
+pub struct History {
+    pub undo_stack: Vec<ParamEdit>,
+    pub redo_stack: Vec<ParamEdit>,
+    pub coalesce_window_ms: u64 = 350,
+    pub max_depth: u64 = 256,
+}
+
+pub fn History.new(coalesce_window_ms: u64) -> History {
+    History {
+        undo_stack: Vec.new<ParamEdit>(),
+        redo_stack: Vec.new<ParamEdit>(),
+        coalesce_window_ms: coalesce_window_ms,
+        max_depth: 256,
+    }
+}
+
+/// Pushes an edit, coalescing with the top entry if it targets the same parameter
+/// within `coalesce_window_ms`. Clears redo history on any new edit.
+pub fn History.push(mut h: History, edit: ParamEdit) {
+    h.redo_stack.clear()
+    let len = h.undo_stack.len()
+    if len > 0 {
+        let top = h.undo_stack[len - 1]
+        if top.param == edit.param && edit.timestamp_ms >= top.timestamp_ms {
+            let dt = edit.timestamp_ms - top.timestamp_ms
+            if dt <= h.coalesce_window_ms {
+                h.undo_stack[len - 1] = ParamEdit {
+                    param: top.param,
+                    before: top.before,
+                    after: edit.after,
+                    timestamp_ms: edit.timestamp_ms,
+                }
+                return
+            }
+        }
+    }
+    if h.undo_stack.len() >= h.max_depth && h.max_depth > 0 {
+        // Drop oldest edit to keep bounded memory.
+        let trimmed = Vec.with_capacity<ParamEdit>(h.max_depth)
+        for i in 1..h.undo_stack.len() {
+            trimmed.push(h.undo_stack[i])
+        }
+        h.undo_stack = move trimmed
+    }
+    h.undo_stack.push(edit)
+}
+
+/// Pops the latest edit to undo and moves it to the redo stack.
+pub fn History.undo(mut h: History) -> Option<ParamEdit> {
+    let len = h.undo_stack.len()
+    if len == 0 {
+        return .None
+    }
+    let item = h.undo_stack[len - 1]
+    let _ = try h.undo_stack.pop()
+    h.redo_stack.push(item)
+    .Some(item)
+}
+
+/// Re-applies the latest undone edit.
+pub fn History.redo(mut h: History) -> Option<ParamEdit> {
+    let len = h.redo_stack.len()
+    if len == 0 {
+        return .None
+    }
+    let item = h.redo_stack[len - 1]
+    let _ = try h.redo_stack.pop()
+    h.undo_stack.push(item)
+    .Some(item)
+}
+
+/// Decoded MIDI channel voice message.
+@derive(Copy, Eq)
+pub enum MidiMessage {
+    NoteOn { channel: u8, note: u8, velocity: u8 },
+    NoteOff { channel: u8, note: u8 },
+    ControlChange { channel: u8, cc: u8, value: u8 },
+    PitchBend { channel: u8, value: i16 },
+}
+
+/// Maps a MIDI CC (channel + cc number) to a parameter ID.
+@derive(Copy, Eq, std.Json)
+pub struct MidiBinding {
+    pub channel: u8,
+    pub cc: u8,
+    pub param: sinter_protocol.ParamId,
+}
+
+/// Stateful MIDI learn table.
+pub struct MidiLearn {
+    pub armed_param: Option<sinter_protocol.ParamId> = .None,
+    pub bindings: Vec<MidiBinding> = [],
+}
+
+pub fn MidiLearn.new() -> MidiLearn {
+    MidiLearn {}
+}
+
+pub fn MidiLearn.arm(mut ml: MidiLearn, param: sinter_protocol.ParamId) {
+    ml.armed_param = .Some(param)
+}
+
+/// Processes an incoming MIDI CC: learns it if armed, or resolves the bound parameter.
+pub fn MidiLearn.on_cc(mut ml: MidiLearn, channel: u8, cc: u8) -> Option<sinter_protocol.ParamId> {
+    if ml.armed_param is .Some(target) {
+        ml.armed_param = .None
+        for i in 0..ml.bindings.len() {
+            if ml.bindings[i].channel == channel && ml.bindings[i].cc == cc {
+                ml.bindings[i].param = target
+                return .Some(target)
+            }
+        }
+        ml.bindings.push(MidiBinding { channel: channel, cc: cc, param: target })
+        return .Some(target)
+    }
+    for i in 0..ml.bindings.len() {
+        if ml.bindings[i].channel == channel && ml.bindings[i].cc == cc {
+            return .Some(ml.bindings[i].param)
+        }
+    }
+    .None
+}

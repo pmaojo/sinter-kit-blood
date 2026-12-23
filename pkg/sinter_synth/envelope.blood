@@ -1,0 +1,145 @@
+namespace sinter_synth
+
+/// Stage of an AHDSR amplitude or modulation envelope.
+@derive(Copy, Eq)
+pub enum EnvelopeStage {
+    Idle,
+    Attack,
+    Hold,
+    Decay,
+    Sustain,
+    Release,
+}
+
+/// Physical timings (in seconds) and sustain level [0..1] for an AHDSR envelope.
+@derive(Copy)
+pub struct EnvelopeParams {
+    pub attack_s: f32 = 0.005,
+    pub hold_s: f32 = 0.0,
+    pub decay_s: f32 = 0.12,
+    pub sustain: f32 = 0.7,
+    pub release_s: f32 = 0.2,
+}
+
+/// Zero-allocation per-voice AHDSR envelope generator.
+@derive(Copy)
+pub struct Envelope {
+    pub stage: EnvelopeStage = .Idle,
+    pub level: f32 = 0.0,
+    pub hold_elapsed: f32 = 0.0,
+}
+
+pub fn Envelope.new() -> Envelope {
+    Envelope {}
+}
+
+pub fn Envelope.trigger(mut env: Envelope) {
+    env.stage = .Attack
+    env.hold_elapsed = 0.0
+}
+
+pub fn Envelope.release(mut env: Envelope) {
+    if env.stage != .Idle {
+        env.stage = .Release
+    }
+}
+
+pub fn Envelope.reset(mut env: Envelope) {
+    env.stage = .Idle
+    env.level = 0.0
+    env.hold_elapsed = 0.0
+}
+
+pub fn Envelope.is_active(env: Envelope) -> bool {
+    env.stage != .Idle
+}
+
+/// Advances the envelope by one sample at `sample_rate` Hz and returns [0.0, 1.0].
+pub fn Envelope.next_sample(mut env: Envelope, p: EnvelopeParams, sample_rate: f32) -> f32 {
+    let sr = if sample_rate > 1.0 { sample_rate } else { 44100.0 }
+    let dt = 1.0 / sr
+    let sus = if p.sustain < 0.0 { 0.0 } else if p.sustain > 1.0 { 1.0 } else { p.sustain }
+
+    match env.stage {
+        .Idle => {
+            env.level = 0.0
+        }
+        .Attack => {
+            if p.attack_s <= 0.0001 {
+                env.level = 1.0
+                env.stage = if p.hold_s > 0.0 { .Hold } else { .Decay }
+            } else {
+                env.level = env.level + dt / p.attack_s
+                if env.level >= 1.0 {
+                    env.level = 1.0
+                    env.hold_elapsed = 0.0
+                    env.stage = if p.hold_s > 0.0 { .Hold } else { .Decay }
+                }
+            }
+        }
+        .Hold => {
+            env.level = 1.0
+            env.hold_elapsed = env.hold_elapsed + dt
+            if env.hold_elapsed >= p.hold_s {
+                env.stage = .Decay
+            }
+        }
+        .Decay => {
+            if p.decay_s <= 0.0001 {
+                env.level = sus
+                env.stage = .Sustain
+            } else {
+                env.level = env.level - (1.0 - sus) * (dt / p.decay_s)
+                if env.level <= sus {
+                    env.level = sus
+                    env.stage = .Sustain
+                }
+            }
+        }
+        .Sustain => {
+            env.level = sus
+        }
+        .Release => {
+            if p.release_s <= 0.0001 {
+                env.level = 0.0
+                env.stage = .Idle
+            } else {
+                env.level = env.level - dt / p.release_s
+                if env.level <= 0.0001 {
+                    env.level = 0.0
+                    env.stage = .Idle
+                }
+            }
+        }
+    }
+    env.level
+}
+
+/// One-pole exponential smoother to prevent zipper noise on real-time parameters.
+@derive(Copy)
+pub struct ParamSmoother {
+    pub current: f32 = 0.0,
+    pub target: f32 = 0.0,
+    pub coeff: f32 = 0.01,
+}
+
+pub fn ParamSmoother.new(initial: f32, time_ms: f32, sample_rate: f32) -> ParamSmoother {
+    let sr = if sample_rate > 1.0 { sample_rate } else { 44100.0 }
+    let tau_s = (if time_ms < 0.05 { 0.05 } else { time_ms }).to_f64() * 0.001
+    let c = (1.0 - std.f64.exp(-1.0 / (tau_s * sr.to_f64()))).to_f32()
+    ParamSmoother { current: initial, target: initial, coeff: c }
+}
+
+pub fn ParamSmoother.set_target(mut s: ParamSmoother, value: f32) {
+    s.target = value
+}
+
+pub fn ParamSmoother.snap(mut s: ParamSmoother, value: f32) {
+    s.current = value
+    s.target = value
+}
+
+pub fn ParamSmoother.next(mut s: ParamSmoother) -> f32 {
+    s.current = s.current + s.coeff * (s.target - s.current)
+    s.current
+}

@@ -1,0 +1,92 @@
+namespace sinter_ui
+
+/// Precision mode for pointer drag interactions on knobs and faders.
+@derive(Copy, Eq)
+pub enum DragPrecision {
+    Normal,
+    Fine,
+}
+
+/// Sensitivity configuration for hardware controls.
+@derive(Copy)
+pub struct GestureConfig {
+    pub drag_pixels: f32 = 160.0,
+    pub fine_scale: f32 = 0.15,
+    pub wheel_step: f32 = 0.02,
+    pub key_step: f32 = 0.05,
+}
+
+fn clamp01(v: f32) -> f32 {
+    if v < 0.0 {
+        return 0.0
+    }
+    if v > 1.0 {
+        return 1.0
+    }
+    v
+}
+
+/// Applies a vertical pointer drag delta (negative `dy` = dragging up = increasing value).
+pub fn apply_vertical_drag(
+    start_norm: f32,
+    dy_px: f32,
+    precision: DragPrecision,
+    cfg: GestureConfig,
+) -> f32 {
+    let travel = if cfg.drag_pixels > 1.0 { cfg.drag_pixels } else { 160.0 }
+    let scale = match precision {
+        .Normal => 1.0,
+        .Fine => cfg.fine_scale,
+    }
+    let delta = (-dy_px / travel) * scale
+    clamp01(start_norm + delta)
+}
+
+/// Applies a discrete wheel or keyboard step (+1.0 or -1.0 steps).
+pub fn apply_step(current_norm: f32, steps: f32, precision: DragPrecision, cfg: GestureConfig) -> f32 {
+    let base = cfg.key_step
+    let scale = match precision {
+        .Normal => 1.0,
+        .Fine => cfg.fine_scale,
+    }
+    clamp01(current_norm + steps * base * scale)
+}
+
+/// Analog VU / PPM meter ballistics with exponential attack, release, and peak hold.
+@derive(Copy)
+pub struct VuBallistics {
+    pub level: f32 = 0.0,
+    pub peak_hold: f32 = 0.0,
+    pub hold_remaining_s: f32 = 0.0,
+    pub attack_ms: f32 = 12.0,
+    pub release_ms: f32 = 280.0,
+    pub hold_time_s: f32 = 1.2,
+    pub peak_fall_per_s: f32 = 0.65,
+}
+
+pub fn VuBallistics.new() -> VuBallistics {
+    VuBallistics {}
+}
+
+/// Advances meter ballistics by `dt_s` seconds toward `target_level` in [0.0, 1.5].
+pub fn VuBallistics.step(mut vu: VuBallistics, target_level: f32, dt_s: f32) -> f32 {
+    let dt = if dt_s > 0.0 { dt_s } else { 0.016 }
+    let clamped = if target_level < 0.0 { 0.0 } else if target_level > 1.5 { 1.5 } else { target_level }
+    let tau_ms = if clamped > vu.level { vu.attack_ms } else { vu.release_ms }
+    let tau_s = (if tau_ms < 0.5 { 0.5 } else { tau_ms }).to_f64() * 0.001
+    let coeff = (1.0 - std.f64.exp(-(dt.to_f64()) / tau_s)).to_f32()
+    vu.level = vu.level + coeff * (clamped - vu.level)
+
+    if vu.level >= vu.peak_hold {
+        vu.peak_hold = vu.level
+        vu.hold_remaining_s = vu.hold_time_s
+    } else if vu.hold_remaining_s > 0.0 {
+        vu.hold_remaining_s = vu.hold_remaining_s - dt
+    } else {
+        vu.peak_hold = vu.peak_hold - vu.peak_fall_per_s * dt
+        if vu.peak_hold < vu.level {
+            vu.peak_hold = vu.level
+        }
+    }
+    vu.level
+}

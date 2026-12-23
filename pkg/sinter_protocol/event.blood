@@ -1,0 +1,60 @@
+namespace sinter_protocol
+
+/// Payload of a sample-accurate control event delivered to a SynthEngine.
+@derive(Copy, Eq)
+pub enum EngineEventKind {
+    NoteOn { note: u8, velocity: f32 },
+    NoteOff { note: u8 },
+    PitchBend { semitones: f32 },
+    ControlChange { cc: u8, value: f32 },
+    ParamSet { param: ParamId, value: f32 },
+    AllNotesOff,
+}
+
+/// Sample-accurate event routed to an engine during a process_block call.
+@derive(Copy, Eq)
+pub struct EngineEvent {
+    pub target: EngineId,
+    pub sample_offset: u32,
+    pub kind: EngineEventKind,
+}
+
+pub fn EngineEvent.note_on(target: EngineId, sample_offset: u32, note: u8, velocity: f32) -> EngineEvent {
+    EngineEvent {
+        target: target,
+        sample_offset: sample_offset,
+        kind: EngineEventKind.NoteOn { note: note, velocity: velocity },
+    }
+}
+
+pub fn EngineEvent.note_off(target: EngineId, sample_offset: u32, note: u8) -> EngineEvent {
+    EngineEvent {
+        target: target,
+        sample_offset: sample_offset,
+        kind: EngineEventKind.NoteOff { note: note },
+    }
+}
+
+pub fn EngineEvent.param_set(target: EngineId, sample_offset: u32, param: ParamId, value: f32) -> EngineEvent {
+    EngineEvent {
+        target: target,
+        sample_offset: sample_offset,
+        kind: EngineEventKind.ParamSet { param: param, value: value },
+    }
+}
+
+pub fn EngineEvent.pitch_bend(target: EngineId, sample_offset: u32, semitones: f32) -> EngineEvent {
+    EngineEvent {
+        target: target,
+        sample_offset: sample_offset,
+        kind: EngineEventKind.PitchBend { semitones: semitones },
+    }
+}
+
+pub fn EngineEvent.all_notes_off(target: EngineId, sample_offset: u32) -> EngineEvent {
+    EngineEvent {
+        target: target,
+        sample_offset: sample_offset,
+        kind: EngineEventKind.AllNotesOff,
+    }
+}

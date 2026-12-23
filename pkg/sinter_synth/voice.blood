@@ -1,0 +1,140 @@
+namespace sinter_synth
+
+/// Lifecycle state of a single polyphonic voice slot.
+@derive(Copy, Eq)
+pub enum VoiceState {
+    Free,
+    Active,
+    Releasing,
+}
+
+/// Single voice metadata managed by `VoiceManager`.
+@derive(Copy)
+pub struct Voice {
+    pub note: u8 = 0,
+    pub velocity: f32 = 0.0,
+    pub state: VoiceState = .Free,
+    pub choke_group: u8 = 0,
+    pub age: u64 = 0,
+    pub phase: f64 = 0.0,
+}
+
+pub fn Voice.is_sounding(v: Voice) -> bool {
+    v.state != .Free
+}
+
+/// Fixed-capacity polyphonic voice allocator with oldest-voice stealing and choke groups.
+pub struct VoiceManager {
+    pub voices: Vec<Voice>,
+    pub clock: u64 = 0,
+}
+
+/// Preallocates `max_voices` slots. Call in `prepare()` or constructor, never in `process_block`.
+pub fn VoiceManager.new(max_voices: u64) -> VoiceManager {
+    let cap = if max_voices == 0 { 1 } else { max_voices }
+    let voices = Vec.with_capacity<Voice>(cap)
+    for _ in 0..cap {
+        voices.push(Voice {})
+    }
+    VoiceManager { voices: move voices, clock: 0 }
+}
+
+/// Returns the number of currently sounding voices (Active or Releasing).
+pub fn VoiceManager.active_count(vm: VoiceManager) -> u32 {
+    let count: u32 = 0
+    for i in 0..vm.voices.len() {
+        if vm.voices[i].is_sounding() {
+            count = count + 1
+        }
+    }
+    count
+}
+
+/// Allocates a voice slot for `note` with `velocity` and optional `choke_group` (0 = none).
+/// Returns the allocated slot index.
+pub fn VoiceManager.allocate(mut vm: VoiceManager, note: u8, velocity: f32, choke_group: u8) -> u64 {
+    vm.clock = vm.clock + 1
+    let stamp = vm.clock
+
+    // Choke any active voices in the same non-zero choke group.
+    if choke_group != 0 {
+        for i in 0..vm.voices.len() {
+            if vm.voices[i].is_sounding() && vm.voices[i].choke_group == choke_group {
+                vm.voices[i].state = .Releasing
+            }
+        }
+    }
+
+    // 1. Prefer a free slot.
+    let chosen: u64 = 0
+    let found_free = false
+    for i in 0..vm.voices.len() {
+        if vm.voices[i].state == .Free {
+            chosen = i
+            found_free = true
+            break
+        }
+    }
+
+    // 2. Otherwise steal the oldest releasing voice, or oldest active voice.
+    if !found_free {
+        let found_releasing = false
+        let best_age: u64 = std.u64.MAX
+        for i in 0..vm.voices.len() {
+            if vm.voices[i].state == .Releasing && vm.voices[i].age < best_age {
+                best_age = vm.voices[i].age
+                chosen = i
+                found_releasing = true
+            }
+        }
+        if !found_releasing {
+            let oldest_age: u64 = std.u64.MAX
+            for i in 0..vm.voices.len() {
+                if vm.voices[i].age < oldest_age {
+                    oldest_age = vm.voices[i].age
+                    chosen = i
+                }
+            }
+        }
+    }
+
+    vm.voices[chosen] = Voice {
+        note: note,
+        velocity: velocity,
+        state: .Active,
+        choke_group: choke_group,
+        age: stamp,
+        phase: 0.0,
+    }
+    chosen
+}
+
+/// Releases all active voices playing `note`.
+pub fn VoiceManager.release_note(mut vm: VoiceManager, note: u8) {
+    for i in 0..vm.voices.len() {
+        if vm.voices[i].state == .Active && vm.voices[i].note == note {
+            vm.voices[i].state = .Releasing
+        }
+    }
+}
+
+/// Marks a specific voice slot as free (e.g. when its amplitude envelope finishes).
+pub fn VoiceManager.free_slot(mut vm: VoiceManager, index: u64) {
+    if index < vm.voices.len() {
+        vm.voices[index].state = .Free
+        vm.voices[index].velocity = 0.0
+    }
+}
+
+/// Immediately silences all voices.
+pub fn VoiceManager.kill_all(mut vm: VoiceManager) {
+    for i in 0..vm.voices.len() {
+        vm.voices[i] = Voice {}
+    }
+}
+
+/// Converts a MIDI note number (0..=127) to frequency in Hz (A4 = 69 = 440 Hz).
+pub fn midi_note_to_hz(note: u8) -> f32 {
+    let semi = (note.to_i64() - 69).to_f64() / 12.0
+    (440.0 * std.f64.pow(2.0, semi)).to_f32()
+}

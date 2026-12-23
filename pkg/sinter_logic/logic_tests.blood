@@ -1,0 +1,97 @@
+namespace sinter_logic
+
+test "musical time sample conversion round trip" {
+    let tempo = Tempo.new(120.0)
+    let pos = MusicalPosition { beats: 4.0 }
+    let samples = pos.to_samples(tempo, 48000.0)
+    assert samples == 96000
+    let back = MusicalPosition.from_samples(samples, tempo, 48000.0)
+    assert back.beats > 3.999 && back.beats < 4.001
+    let ts = TimeSignature { numerator: 4, denominator: 4 }
+    assert pos.bar_index(ts) == 1
+}
+
+test "transport advances and wraps loop region" {
+    let tr = Transport.new(120.0)
+    tr.loop_region = LoopRegion { start_beats: 0.0, end_beats: 4.0, enabled: true }
+    assert !tr.advance_frames(24000, 48000.0)
+    assert tr.position.beats == 0.0
+
+    tr.play()
+    assert !tr.advance_frames(48000, 48000.0)
+    assert tr.position.beats > 1.99 && tr.position.beats < 2.01
+
+    let wrapped = tr.advance_frames(72000, 48000.0)
+    assert wrapped
+    assert tr.position.beats > 0.99 && tr.position.beats < 1.01
+}
+
+test "project persistence via MemFs effect" {
+    provide { std.sys.MemFs } {
+        let proj = Project.new("Acid Sketch", 132.0)
+        let tid = proj.add_track("Bassline")
+        let clip = Clip {
+            id: sinter_protocol.ClipId.new(1),
+            name: "Pattern A",
+            start_beats: 0.0,
+            length_beats: 4.0,
+            notes: [Note { start_beats: 0.0, duration_beats: 0.25, pitch: 36, velocity: 0.95 }],
+        }
+        proj.tracks[tid.raw.to_u64()].clips.push(move clip)
+
+        write_project_file("sketch.sinter.json", proj)?
+        let loaded = read_project_file("sketch.sinter.json")?
+        assert loaded.name == "Acid Sketch"
+        assert loaded.tempo.bpm == 132.0
+        assert loaded.tracks.len() == 1
+        assert loaded.tracks[0].clips.len() == 1
+        assert loaded.tracks[0].clips[0].notes[0].pitch == 36
+    }
+}
+
+test "undo history coalesces continuous drag gestures" {
+    let h = History.new(300)
+    let p = sinter_protocol.ParamId.new(4)
+    h.push(ParamEdit { param: p, before: 0.2, after: 0.4, timestamp_ms: 1000 })
+    h.push(ParamEdit { param: p, before: 0.4, after: 0.7, timestamp_ms: 1120 })
+    h.push(ParamEdit { param: p, before: 0.7, after: 0.9, timestamp_ms: 1250 })
+    assert h.undo_stack.len() == 1
+
+    let undone = h.undo()
+    if undone is .Some(e) {
+        assert e.before > 0.19 && e.before < 0.21
+        assert e.after > 0.89 && e.after < 0.91
+    } else {
+        assert false
+    }
+    assert h.redo().is_some()
+}
+
+test "midi learn binds and recalls CC" {
+    let ml = MidiLearn.new()
+    let cutoff = sinter_protocol.ParamId.new(10)
+    assert ml.on_cc(0, 74).is_none()
+    ml.arm(cutoff)
+    if ml.on_cc(0, 74) is .Some(bound) {
+        assert bound == cutoff
+    } else {
+        assert false
+    }
+    if ml.on_cc(0, 74) is .Some(recalled) {
+        assert recalled == cutoff
+    } else {
+        assert false
+    }
+}
+
+test "property: transport position is always non-negative" (seed: u64, mut t: std.Tape) {
+    let tr = Transport.new(60.0 + t.pick(180).to_f64())
+    tr.loop_region = LoopRegion { start_beats: 0.0, end_beats: 8.0, enabled: true }
+    tr.play()
+    for _ in 0..16u64 {
+        let frames = t.pick(48000)
+        let _ = tr.advance_frames(frames, 48000.0)
+        assert tr.position.beats >= 0.0
+        assert tr.position.beats < 8.0001
+    }
+}

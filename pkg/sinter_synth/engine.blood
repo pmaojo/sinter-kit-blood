@@ -1,0 +1,67 @@
+namespace sinter_synth
+
+/// Real-time instrument contract.
+///
+/// Implementations MUST:
+/// - Add into `out_l` and `out_r` (never overwrite), so multiple engines mix into one bus.
+/// - Allocate nothing in `process_block` or `handle_event`; preallocate in `prepare`.
+/// - Produce finite samples (no NaN or Inf) for any valid event sequence.
+pub trait SynthEngine {
+    fn prepare(mut e: Self, sample_rate: f32, max_block_size: u64)
+    fn handle_event(mut e: Self, ev: sinter_protocol.EngineEvent)
+    fn process_block(
+        mut e: Self,
+        mut out_l: [f32],
+        mut out_r: [f32],
+        events: [sinter_protocol.EngineEvent],
+        sample_rate: f32,
+    )
+    fn reset(mut e: Self)
+    fn active_voices(e: Self) -> u32
+    fn set_param(mut e: Self, id: sinter_protocol.ParamId, value: f32)
+    fn name(e: Self) -> str
+}
+
+/// Real-time stereo audio effect contract (in-place processing, zero allocations).
+pub trait AudioEffect {
+    fn prepare(mut fx: Self, sample_rate: f32, max_block_size: u64)
+    fn process_stereo(mut fx: Self, mut buf_l: [f32], mut buf_r: [f32], sample_rate: f32)
+    fn reset(mut fx: Self)
+    fn set_param(mut fx: Self, id: sinter_protocol.ParamId, value: f32)
+    fn name(fx: Self) -> str
+}
+
+/// Computes stereo peak and RMS telemetry for a rendered audio block without allocating.
+pub fn measure_block(buf_l: [f32], buf_r: [f32]) -> sinter_protocol.MeterReading {
+    let n = if buf_l.len() < buf_r.len() { buf_l.len() } else { buf_r.len() }
+    if n == 0 {
+        return sinter_protocol.MeterReading.silent()
+    }
+    let peak_l: f32 = 0.0
+    let peak_r: f32 = 0.0
+    let sum_l: f64 = 0.0
+    let sum_r: f64 = 0.0
+    for i in 0..n {
+        let l = buf_l[i]
+        let r = buf_r[i]
+        let al = if l < 0.0 { -l } else { l }
+        let ar = if r < 0.0 { -r } else { r }
+        if al > peak_l {
+            peak_l = al
+        }
+        if ar > peak_r {
+            peak_r = ar
+        }
+        let lf = l.to_f64()
+        let rf = r.to_f64()
+        sum_l = sum_l + lf * lf
+        sum_r = sum_r + rf * rf
+    }
+    let nf = n.to_f64()
+    sinter_protocol.MeterReading {
+        peak_l: peak_l,
+        peak_r: peak_r,
+        rms_l: std.f64.sqrt(sum_l / nf).to_f32(),
+        rms_r: std.f64.sqrt(sum_r / nf).to_f32(),
+    }
+}

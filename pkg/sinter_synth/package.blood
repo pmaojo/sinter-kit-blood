@@ -1,0 +1,25 @@
+/// `sinter_synth`: real-time safe SynthEngine contracts, VoiceManager, AHDSR, LFO,
+/// ParamSmoother, ModMatrix, and contract QA harness over Blood's `audio` package.
+Package {
+    name: "sinter_synth"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "audio", source: .Blood, caps: [.Fs] },
+    ]
+    test_deps: [
+        Dep { name: "verify", source: .Blood },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_synth"
+            include: ["pkg/sinter_synth/*.blood"]
+            exclude: ["pkg/sinter_synth/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_synth/*_tests.blood"]
+        }
+    ]
+}

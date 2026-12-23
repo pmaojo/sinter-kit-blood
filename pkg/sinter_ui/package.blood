@@ -1,0 +1,26 @@
+/// `sinter_ui`: hardware-grade audio UI SDK built on Blood's `pkg/ui`.
+///
+/// Provides semantic hardware themes (single light direction per theme), pure gesture math,
+/// analog VU ballistics, vector canvas painters (knobs, faders, VU meters, LEDs, switches),
+/// and declarative panel layouts.
+Package {
+    name: "sinter_ui"
+    caps: []
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "yaml", source: .Blood },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_ui"
+            include: ["pkg/sinter_ui/*.blood"]
+            exclude: ["pkg/sinter_ui/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_ui/*_tests.blood"]
+        }
+    ]
+}

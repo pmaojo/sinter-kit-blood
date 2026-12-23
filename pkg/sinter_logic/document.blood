@@ -1,0 +1,102 @@
+namespace sinter_logic
+
+/// Current version of the Sinter Kit project persistence schema.
+pub const SCHEMA: u32 = 1
+
+/// Canonical musical note shared across logic, sequencers, and UI editors.
+@derive(Copy, std.Json)
+pub struct Note {
+    pub start_beats: f64 = 0.0,
+    pub duration_beats: f64 = 0.5,
+    pub pitch: u8 = 60,
+    pub velocity: f32 = 0.8,
+}
+
+/// Time-aligned clip holding notes on a track.
+@derive(std.Json)
+pub struct Clip {
+    pub id: sinter_protocol.ClipId,
+    pub name: str,
+    pub start_beats: f64 = 0.0,
+    pub length_beats: f64 = 4.0,
+    pub notes: Vec<Note> = [],
+}
+
+/// Single automation breakpoint in beats and normalized [0..1] value.
+@derive(Copy, std.Json)
+pub struct AutomationPoint {
+    pub beat: f64 = 0.0,
+    pub value: f32 = 0.0,
+}
+
+/// Automation lane bound to a parameter.
+@derive(std.Json)
+pub struct AutomationLane {
+    pub param: sinter_protocol.ParamId,
+    pub points: Vec<AutomationPoint> = [],
+}
+
+/// Project track with clips, mixer defaults, and automation lanes.
+@derive(std.Json)
+pub struct Track {
+    pub id: sinter_protocol.TrackId,
+    pub name: str,
+    pub volume: f32 = 0.8,
+    pub pan: f32 = 0.0,
+    pub muted: bool = false,
+    pub solo: bool = false,
+    pub clips: Vec<Clip> = [],
+    pub automation: Vec<AutomationLane> = [],
+}
+
+/// Serializable project document (source of truth for UI and audio engine).
+@derive(std.Json)
+pub struct Project {
+    pub schema: u32 = SCHEMA,
+    pub name: str = "Untitled",
+    pub tempo: Tempo = Tempo {},
+    pub time_sig: TimeSignature = TimeSignature {},
+    pub tracks: Vec<Track> = [],
+}
+
+pub fn Project.new(name: str, bpm: f64) -> Project {
+    Project {
+        schema: SCHEMA,
+        name: name.clone(),
+        tempo: Tempo.new(bpm),
+        time_sig: TimeSignature {},
+        tracks: [],
+    }
+}
+
+pub fn Project.add_track(mut proj: Project, name: str) -> sinter_protocol.TrackId {
+    let tid = sinter_protocol.TrackId.new(proj.tracks.len().to_u32())
+    proj.tracks.push(Track { id: tid, name: name.clone() })
+    tid
+}
+
+/// Encodes a project as pretty-printed JSON.
+pub fn save_project_json(proj: Project) -> str {
+    std.json.encode(proj)
+}
+
+/// Decodes a project from JSON, rejecting unsupported future schemas.
+pub fn load_project_json(raw: str) -> Project fails { std.json.Bad, std.Malformed } {
+    let proj = std.json.decode<Project>(raw)?
+    if proj.schema == 0 || proj.schema > SCHEMA {
+        fail std.Malformed { at: 0 }
+    }
+    proj
+}
+
+/// Writes a project JSON file using the `std.sys.Fs` effect (testable with `MemFs`).
+pub fn write_project_file(path: str, proj: Project) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let data = save_project_json(proj)
+    std.sys.write_text(path, data)?
+}
+
+/// Reads and validates a project JSON file using `std.sys.Fs`.
+pub fn read_project_file(path: str) -> Project needs { std.sys.Fs } fails { std.sys.IoError, std.json.Bad, std.Malformed } {
+    let text = std.sys.Fs.read_text(path)?
+    load_project_json(text)?
+}

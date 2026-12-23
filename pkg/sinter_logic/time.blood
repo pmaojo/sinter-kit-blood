@@ -1,0 +1,79 @@
+namespace sinter_logic
+
+/// Musical tempo in beats per minute, clamped to [20.0, 300.0].
+@derive(Copy, std.Json)
+pub struct Tempo {
+    pub bpm: f64 = 120.0,
+}
+
+pub fn Tempo.new(bpm: f64) -> Tempo {
+    let clamped = if bpm < 20.0 { 20.0 } else if bpm > 300.0 { 300.0 } else { bpm }
+    Tempo { bpm: clamped }
+}
+
+pub fn Tempo.seconds_per_beat(t: Tempo) -> f64 {
+    60.0 / t.bpm
+}
+
+pub fn Tempo.samples_per_beat(t: Tempo, sample_rate: f64) -> f64 {
+    t.seconds_per_beat() * sample_rate
+}
+
+/// Time signature (numerator / denominator, e.g. 4/4 or 7/8).
+@derive(Copy, Eq, std.Json)
+pub struct TimeSignature {
+    pub numerator: u8 = 4,
+    pub denominator: u8 = 4,
+}
+
+pub fn TimeSignature.beats_per_bar(ts: TimeSignature) -> f64 {
+    let num = if ts.numerator == 0 { 4 } else { ts.numerator }
+    let den = if ts.denominator == 0 { 4 } else { ts.denominator }
+    num.to_f64() * (4.0 / den.to_f64())
+}
+
+/// Musical timeline position in beats (1-based bar/beat helpers included).
+@derive(Copy, std.Json)
+pub struct MusicalPosition {
+    pub beats: f64 = 0.0,
+}
+
+pub fn MusicalPosition.zero() -> MusicalPosition {
+    MusicalPosition { beats: 0.0 }
+}
+
+pub fn MusicalPosition.from_samples(samples: u64, tempo: Tempo, sample_rate: f64) -> MusicalPosition {
+    let spb = tempo.samples_per_beat(sample_rate)
+    if spb <= 0.0 {
+        return MusicalPosition.zero()
+    }
+    MusicalPosition { beats: samples.to_f64() / spb }
+}
+
+pub fn MusicalPosition.to_samples(p: MusicalPosition, tempo: Tempo, sample_rate: f64) -> u64 {
+    if p.beats <= 0.0 {
+        return 0
+    }
+    let raw = p.beats * tempo.samples_per_beat(sample_rate)
+    raw.to_u64()
+}
+
+pub fn MusicalPosition.bar_index(p: MusicalPosition, ts: TimeSignature) -> u64 {
+    let bpb = ts.beats_per_bar()
+    if p.beats <= 0.0 || bpb <= 0.0 {
+        return 0
+    }
+    (p.beats / bpb).to_u64()
+}
+
+/// Loop region in beats (`end_beats > start_beats` when enabled).
+@derive(Copy, std.Json)
+pub struct LoopRegion {
+    pub start_beats: f64 = 0.0,
+    pub end_beats: f64 = 16.0,
+    pub enabled: bool = false,
+}
+
+pub fn LoopRegion.is_valid(l: LoopRegion) -> bool {
+    l.end_beats > l.start_beats && l.start_beats >= 0.0
+}

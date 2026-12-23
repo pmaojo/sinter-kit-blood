@@ -1,0 +1,75 @@
+namespace sinter_ui
+
+@derive(Copy, Eq)
+enum TestMsg {
+    Noop,
+}
+
+@derive(Copy)
+struct PanelState {
+    cutoff: f32 = 0.65,
+    reso: f32 = 0.35,
+    level: f32 = 0.8,
+    gate: bool = true,
+    vu: VuBallistics = VuBallistics {},
+}
+
+fn draw_test_panel(s: PanelState, mut v: ui.View<TestMsg>) {
+    let theme = HardwareTheme.studio_dark()
+    let root_st = v.style(ui.Style { bg: .Some(theme.chassis), pad: ui.Insets.all(16.0) })
+    v.row("panel", ui.Box { w: .Fill, h: .Fill, align: .Center, gap: 16.0, style: root_st }) { mut v =>
+        knob(mut v, "cutoff", "CUTOFF", s.cutoff, 56.0, theme)
+        knob(mut v, "reso", "RESO", s.reso, 56.0, theme)
+        fader(mut v, "vol", "LEVEL", s.level, 32.0, 110.0, theme)
+        vu_meter(mut v, "vu", "OUT", s.vu, 20.0, 110.0, theme)
+        led(mut v, "gate", "GATE", s.gate, theme)
+    }
+}
+
+test "gesture vertical drag normal and fine precision" {
+    let cfg = GestureConfig {}
+    let up = apply_vertical_drag(0.5, -80.0, .Normal, cfg)
+    assert up > 0.99 && up <= 1.0
+
+    let fine = apply_vertical_drag(0.5, -80.0, .Fine, cfg)
+    assert fine > 0.55 && fine < 0.60
+
+    let clamped_low = apply_vertical_drag(0.1, 400.0, .Normal, cfg)
+    assert clamped_low == 0.0
+}
+
+test "vu ballistics attacks quickly and holds peak" {
+    let vu = VuBallistics.new()
+    for _ in 0..8u64 {
+        let _ = vu.step(0.9, 0.016)
+    }
+    assert vu.level > 0.85
+    assert vu.peak_hold >= vu.level
+
+    // Signal drops to zero: level falls while peak_hold stays latched during hold_time_s.
+    let latched = vu.peak_hold
+    for _ in 0..10u64 {
+        let _ = vu.step(0.0, 0.016)
+    }
+    assert vu.level < 0.6
+    assert vu.peak_hold >= latched - 0.001
+}
+
+test "theme lookup falls back to studio_dark" {
+    let dark = theme_by_name("studio_dark")
+    let classic = theme_by_name("classic_synth")
+    let fallback = theme_by_name("unknown_theme")
+    assert dark.light_angle_rad == fallback.light_angle_rad
+    assert dark.light_angle_rad != classic.light_angle_rad
+}
+
+test "headless hardware panel passes ui.lint_layout with zero findings" {
+    let sc = ui.Scene.open<TestMsg>(256u64, 480.0, 200.0)
+    let sh = ui.FakeShell {}
+    let st = PanelState {}
+    let _ = st.vu.step(0.75, 0.05)
+
+    let _ = sc.step_outline_with(st, mut sh, ui.OutlineText {}, draw_test_panel)
+    let findings = ui.lint_layout(sc, ui.LayoutLintConfig {})
+    assert findings.len() == 0
+}

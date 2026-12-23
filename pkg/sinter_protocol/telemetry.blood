@@ -1,0 +1,38 @@
+namespace sinter_protocol
+
+/// Stereo peak and RMS level snapshot exported from the audio thread to the UI.
+@derive(Copy, std.Json)
+pub struct MeterReading {
+    pub peak_l: f32 = 0.0,
+    pub peak_r: f32 = 0.0,
+    pub rms_l: f32 = 0.0,
+    pub rms_r: f32 = 0.0,
+}
+
+pub fn MeterReading.silent() -> MeterReading {
+    MeterReading {}
+}
+
+pub fn MeterReading.peak_mono(m: MeterReading) -> f32 {
+    if m.peak_l > m.peak_r {
+        m.peak_l
+    } else {
+        m.peak_r
+    }
+}
+
+/// Active voice counts reported by an instrument.
+@derive(Copy, Eq, std.Json)
+pub struct VoiceTelemetry {
+    pub active: u32 = 0,
+    pub max_voices: u32 = 0,
+}
+
+/// Real-time audio engine telemetry snapshot.
+@derive(Copy, std.Json)
+pub struct AudioTelemetry {
+    pub master: MeterReading = MeterReading {},
+    pub voices: VoiceTelemetry = VoiceTelemetry {},
+    pub dsp_load: f32 = 0.0,
+    pub xruns: u64 = 0,
+}

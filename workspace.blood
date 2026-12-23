@@ -1,0 +1,4 @@
+/// Sinter Kit Blood workspace: layered audio/logic/UI SDK packages + runnable demos.
+Workspace {
+    members: ["pkg/*", "apps/*"]
+}

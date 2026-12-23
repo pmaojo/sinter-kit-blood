@@ -1,0 +1,159 @@
+namespace sinter_synth
+
+struct TestSineSynth {
+    vm: VoiceManager,
+    env_params: EnvelopeParams,
+    envs: Vec<Envelope>,
+    gain: f32 = 0.3,
+}
+
+fn TestSineSynth.new(max_voices: u64) -> TestSineSynth {
+    let envs = Vec.with_capacity<Envelope>(max_voices)
+    for _ in 0..max_voices {
+        envs.push(Envelope.new())
+    }
+    TestSineSynth {
+        vm: VoiceManager.new(max_voices),
+        env_params: EnvelopeParams { attack_s: 0.002, hold_s: 0.0, decay_s: 0.05, sustain: 0.8, release_s: 0.02 },
+        envs: move envs,
+        gain: 0.3,
+    }
+}
+
+impl SynthEngine for TestSineSynth {
+    fn prepare(mut e: TestSineSynth, _sample_rate: f32, _max_block_size: u64) {
+        e.reset()
+    }
+
+    fn handle_event(mut e: TestSineSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let slot = e.vm.allocate(note, velocity, 0)
+                if slot < e.envs.len() {
+                    e.envs[slot].trigger()
+                }
+            }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() {
+                    if e.vm.voices[i].note == note && i < e.envs.len() {
+                        e.envs[i].release()
+                    }
+                }
+            }
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+
+    fn process_block(
+        mut e: TestSineSynth,
+        mut out_l: [f32],
+        mut out_r: [f32],
+        events: [sinter_protocol.EngineEvent],
+        sample_rate: f32,
+    ) {
+        for k in 0..events.len() {
+            e.handle_event(events[k])
+        }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate.to_f64() } else { 44100.0 }
+        for s in 0..n {
+            let mix: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(e.env_params, sample_rate)
+                    if !e.envs[v].is_active() {
+                        e.vm.free_slot(v)
+                    } else {
+                        let hz = midi_note_to_hz(e.vm.voices[v].note).to_f64()
+                        let osc = std.f64.sin(e.vm.voices[v].phase * 6.283185307179586).to_f32()
+                        e.vm.voices[v].phase = e.vm.voices[v].phase + hz / sr
+                        if e.vm.voices[v].phase >= 1.0 {
+                            e.vm.voices[v].phase = e.vm.voices[v].phase - 1.0
+                        }
+                        mix = mix + osc * amp * e.vm.voices[v].velocity * e.gain
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + mix
+            out_r[s] = out_r[s] + mix
+        }
+    }
+
+    fn reset(mut e: TestSineSynth) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() {
+            e.envs[i].reset()
+        }
+    }
+
+    fn active_voices(e: TestSineSynth) -> u32 {
+        e.vm.active_count()
+    }
+
+    fn set_param(mut e: TestSineSynth, _id: sinter_protocol.ParamId, value: f32) {
+        e.gain = value
+    }
+
+    fn name(_e: TestSineSynth) -> str {
+        "TestSineSynth"
+    }
+}
+
+test "contract harness passes on TestSineSynth" {
+    let synth = TestSineSynth.new(4)
+    assert_engine_contract(mut synth, 48000.0)
+}
+
+test "voice manager stealing and choke groups" {
+    let vm = VoiceManager.new(2)
+    let s0 = vm.allocate(60, 0.8, 1)
+    let s1 = vm.allocate(64, 0.9, 1)
+    assert s0 != s1
+    assert vm.voices[s0].state == .Releasing
+    assert vm.active_count() == 2
+
+    // Steals the releasing voice first.
+    let s2 = vm.allocate(67, 1.0, 0)
+    assert s2 == s0
+    assert vm.voices[s2].note == 67
+}
+
+test "envelope reaches sustain and returns to idle" {
+    let p = EnvelopeParams { attack_s: 0.002, hold_s: 0.001, decay_s: 0.005, sustain: 0.5, release_s: 0.004 }
+    let env = Envelope.new()
+    env.trigger()
+    for _ in 0..600u64 {
+        let _ = env.next_sample(p, 48000.0)
+    }
+    assert env.stage == .Sustain
+    assert env.level > 0.49 && env.level < 0.51
+
+    env.release()
+    for _ in 0..400u64 {
+        let _ = env.next_sample(p, 48000.0)
+    }
+    assert env.stage == .Idle
+    assert env.level == 0.0
+}
+
+test "property: lfo stays within [-1, 1]" (seed: u64, mut t: std.Tape) {
+    let rate = (t.pick(200).to_f64() * 0.1).to_f32()
+    let lfo = Lfo.new(rate, .Triangle)
+    for _ in 0..128u64 {
+        let v = lfo.next_sample(48000.0)
+        assert v >= -1.001 && v <= 1.001
+    }
+}
+
+test "mod matrix accumulates active routes" {
+    let mm = ModMatrix.new(4)
+    mm.set_slot(0, 0, 10, 0.5)
+    mm.set_slot(1, 1, 10, -0.25)
+    let sources = Vec.new<f32>()
+    sources.push(1.0)
+    sources.push(0.4)
+    let sum = mm.evaluate_dest(10, sources.view_of())
+    assert sum > 0.39 && sum < 0.41
+}

@@ -1,0 +1,75 @@
+namespace sinter_ui
+
+/// Semantic hardware theme tokens with a single coherent light direction per theme.
+@derive(Copy)
+pub struct HardwareTheme {
+    pub chassis: ui.Color,
+    pub surface: ui.Color,
+    pub border: ui.Color,
+    pub cap_body: ui.Color,
+    pub cap_rim: ui.Color,
+    pub track_bg: ui.Color,
+    pub accent: ui.Color,
+    pub accent_dim: ui.Color,
+    pub text_primary: ui.Color,
+    pub text_muted: ui.Color,
+    pub led_on: ui.Color,
+    pub led_off: ui.Color,
+    pub meter_green: ui.Color,
+    pub meter_amber: ui.Color,
+    pub meter_red: ui.Color,
+    /// Light direction angle in radians (used for bevel highlights and shadows).
+    pub light_angle_rad: f32,
+}
+
+/// Studio Dark: matte charcoal chassis, brushed gunmetal caps, warm amber accent.
+pub fn HardwareTheme.studio_dark() -> HardwareTheme {
+    HardwareTheme {
+        chassis: ui.Color.srgb(20u8, 22u8, 26u8, 1.0),
+        surface: ui.Color.srgb(30u8, 33u8, 39u8, 1.0),
+        border: ui.Color.srgb(54u8, 59u8, 68u8, 1.0),
+        cap_body: ui.Color.srgb(44u8, 48u8, 56u8, 1.0),
+        cap_rim: ui.Color.srgb(96u8, 102u8, 114u8, 1.0),
+        track_bg: ui.Color.srgb(16u8, 18u8, 22u8, 1.0),
+        accent: ui.Color.srgb(245u8, 166u8, 35u8, 1.0),
+        accent_dim: ui.Color.srgb(120u8, 82u8, 24u8, 1.0),
+        text_primary: ui.Color.srgb(232u8, 236u8, 242u8, 1.0),
+        text_muted: ui.Color.srgb(142u8, 150u8, 164u8, 1.0),
+        led_on: ui.Color.srgb(255u8, 92u8, 48u8, 1.0),
+        led_off: ui.Color.srgb(52u8, 28u8, 24u8, 1.0),
+        meter_green: ui.Color.srgb(68u8, 214u8, 116u8, 1.0),
+        meter_amber: ui.Color.srgb(245u8, 188u8, 48u8, 1.0),
+        meter_red: ui.Color.srgb(240u8, 68u8, 68u8, 1.0),
+        light_angle_rad: -2.3561945,
+    }
+}
+
+/// Classic Synth: deep slate aluminum panel, cream silkscreen, vintage cyan/orange indicators.
+pub fn HardwareTheme.classic_synth() -> HardwareTheme {
+    HardwareTheme {
+        chassis: ui.Color.srgb(26u8, 30u8, 36u8, 1.0),
+        surface: ui.Color.srgb(38u8, 44u8, 52u8, 1.0),
+        border: ui.Color.srgb(74u8, 84u8, 98u8, 1.0),
+        cap_body: ui.Color.srgb(28u8, 30u8, 34u8, 1.0),
+        cap_rim: ui.Color.srgb(176u8, 184u8, 194u8, 1.0),
+        track_bg: ui.Color.srgb(18u8, 22u8, 26u8, 1.0),
+        accent: ui.Color.srgb(56u8, 196u8, 232u8, 1.0),
+        accent_dim: ui.Color.srgb(30u8, 96u8, 118u8, 1.0),
+        text_primary: ui.Color.srgb(242u8, 238u8, 224u8, 1.0),
+        text_muted: ui.Color.srgb(164u8, 168u8, 174u8, 1.0),
+        led_on: ui.Color.srgb(255u8, 64u8, 48u8, 1.0),
+        led_off: ui.Color.srgb(60u8, 24u8, 22u8, 1.0),
+        meter_green: ui.Color.srgb(78u8, 220u8, 130u8, 1.0),
+        meter_amber: ui.Color.srgb(248u8, 196u8, 54u8, 1.0),
+        meter_red: ui.Color.srgb(242u8, 62u8, 56u8, 1.0),
+        light_angle_rad: -2.1,
+    }
+}
+
+/// Looks up a built-in theme by name (falls back to `studio_dark`).
+pub fn theme_by_name(name: str) -> HardwareTheme {
+    if name == "classic_synth" {
+        return HardwareTheme.classic_synth()
+    }
+    HardwareTheme.studio_dark()
+}

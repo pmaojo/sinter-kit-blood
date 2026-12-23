@@ -1,0 +1,145 @@
+namespace sinter_ui
+
+/// Standard rotary knob travel: -135 deg to +135 deg around top (-pi/2).
+pub const KNOB_START_RAD: f32 = 2.3561945
+pub const KNOB_SWEEP_RAD: f32 = 4.712389
+
+fn clamp_unit(v: f32) -> f32 {
+    if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v }
+}
+
+/// Draws a hardware rotary knob onto a `ui.canvas.Ctx` (uses <= 8 strokes, zero allocations).
+pub fn draw_knob_canvas(
+    mut c: ui.canvas.Ctx,
+    size: f32,
+    norm: f32,
+    theme: HardwareTheme,
+) {
+    let t = clamp_unit(norm)
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let center = ui.canvas.Pt.new(cx, cy)
+    let track_r = size * 0.42
+    let cap_r = size * 0.31
+    let end_rad = KNOB_START_RAD + KNOB_SWEEP_RAD
+
+    // Background value arc.
+    let bg_style = ui.canvas.StrokeStyle {
+        width: 3.0,
+        ink: theme.track_bg,
+        caps: ui.CAP_ROUND,
+    }
+    c.arc(center, track_r, KNOB_START_RAD, end_rad, bg_style)
+
+    // Active illuminated value arc.
+    let val_style = ui.canvas.StrokeStyle {
+        width: 3.0,
+        ink: theme.accent,
+        caps: ui.CAP_ROUND,
+    }
+    c.ring(center, track_r, KNOB_START_RAD, end_rad, t, val_style)
+
+    // Knob cap rim.
+    let rim_style = ui.canvas.StrokeStyle {
+        width: 2.0,
+        ink: theme.cap_rim,
+        caps: ui.CAP_ROUND,
+    }
+    c.arc(center, cap_r, 0.0, 6.2831853, rim_style)
+
+    // Directional pointer line from inner cap to outer rim.
+    let angle = KNOB_START_RAD + t * KNOB_SWEEP_RAD
+    let cos_a = std.f32.cos(angle)
+    let sin_a = std.f32.sin(angle)
+    let p0 = ui.canvas.Pt.new(cx + cos_a * (cap_r * 0.25), cy + sin_a * (cap_r * 0.25))
+    let p1 = ui.canvas.Pt.new(cx + cos_a * (cap_r * 0.88), cy + sin_a * (cap_r * 0.88))
+    let ptr_style = ui.canvas.StrokeStyle {
+        width: 2.5,
+        ink: theme.text_primary,
+        caps: ui.CAP_ROUND,
+    }
+    c.line(p0, p1, ptr_style)
+}
+
+/// Draws a vertical hardware fader onto a `ui.canvas.Ctx` (uses <= 8 strokes).
+pub fn draw_fader_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    norm: f32,
+    theme: HardwareTheme,
+) {
+    let t = clamp_unit(norm)
+    let cx = w * 0.5
+    let pad_y: f32 = 10.0
+    let top_y = pad_y
+    let bot_y = if h > pad_y * 2.0 { h - pad_y } else { pad_y + 1.0 }
+    let thumb_y = bot_y - t * (bot_y - top_y)
+
+    // Recessed fader slot.
+    let slot_style = ui.canvas.StrokeStyle { width: 4.0, ink: theme.track_bg, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(cx, top_y), ui.canvas.Pt.new(cx, bot_y), slot_style)
+
+    // Lit fill from bottom to thumb.
+    let fill_style = ui.canvas.StrokeStyle { width: 3.0, ink: theme.accent, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(cx, bot_y), ui.canvas.Pt.new(cx, thumb_y), fill_style)
+
+    // Fader cap horizontal bar + center index line.
+    let half_cap = w * 0.34
+    let cap_style = ui.canvas.StrokeStyle { width: 10.0, ink: theme.cap_body, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(cx - half_cap, thumb_y), ui.canvas.Pt.new(cx + half_cap, thumb_y), cap_style)
+
+    let idx_style = ui.canvas.StrokeStyle { width: 2.0, ink: theme.text_primary, caps: ui.CAP_ROUND }
+    c.line(ui.canvas.Pt.new(cx - half_cap * 0.75, thumb_y), ui.canvas.Pt.new(cx + half_cap * 0.75, thumb_y), idx_style)
+}
+
+/// Draws a segmented vertical VU meter bar with peak hold onto `ui.canvas.Ctx` (<= 16 strokes).
+pub fn draw_vu_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    vu: VuBallistics,
+    theme: HardwareTheme,
+) {
+    let segments: u64 = 12
+    let pad: f32 = 4.0
+    let usable_h = if h > pad * 2.0 { h - pad * 2.0 } else { 12.0 }
+    let step_h = usable_h / segments.to_f32()
+    let bar_w = if w > 8.0 { w - 8.0 } else { 4.0 }
+    let x0 = (w - bar_w) * 0.5
+    let x1 = x0 + bar_w
+
+    for i in 0..segments {
+        let frac = (i + 1).to_f32() / segments.to_f32()
+        let y = (h - pad) - (i.to_f32() + 0.5) * step_h
+        let lit = vu.level >= frac * 0.95
+        let is_peak = vu.peak_hold >= frac - 0.08 && vu.peak_hold <= frac + 0.08
+        let color = if !lit && !is_peak {
+            theme.track_bg
+        } else if frac > 0.85 {
+            theme.meter_red
+        } else if frac > 0.65 {
+            theme.meter_amber
+        } else {
+            theme.meter_green
+        }
+        let st = ui.canvas.StrokeStyle { width: step_h * 0.65, ink: color, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(x0, y), ui.canvas.Pt.new(x1, y), st)
+    }
+}
+
+/// Draws a single hardware LED indicator onto `ui.canvas.Ctx` (<= 3 strokes).
+pub fn draw_led_canvas(
+    mut c: ui.canvas.Ctx,
+    size: f32,
+    on: bool,
+    theme: HardwareTheme,
+) {
+    let center = ui.canvas.Pt.new(size * 0.5, size * 0.5)
+    let r = size * 0.32
+    let ring_color = if on { theme.led_on } else { theme.led_off }
+    let rim = ui.canvas.StrokeStyle { width: 1.5, ink: theme.border, caps: ui.CAP_ROUND }
+    c.arc(center, r + 1.5, 0.0, 6.2831853, rim)
+    let core = ui.canvas.StrokeStyle { width: r * 1.4, ink: ring_color, caps: ui.CAP_ROUND }
+    c.arc(center, r * 0.35, 0.0, 6.2831853, core)
+}

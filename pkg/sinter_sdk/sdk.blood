@@ -1,0 +1,82 @@
+namespace sinter_sdk
+
+/// Current version of the Sinter Kit Blood SDK.
+pub const SDK_VERSION: str = "0.1.0-blood"
+
+/// Serializes a declarative `PanelSpec` to JSON.
+pub fn save_panel_json(panel: sinter_ui.PanelSpec) -> str {
+    std.json.encode(panel)
+}
+
+/// Parses a declarative `PanelSpec` from JSON.
+pub fn load_panel_json(raw: str) -> sinter_ui.PanelSpec fails { std.json.Bad } {
+    std.json.decode<sinter_ui.PanelSpec>(raw)?
+}
+
+/// Renders `total_frames` from any `SynthEngine` in fixed `block_size` chunks,
+/// returning a mono-summed 16-bit PCM WAV byte vector via Blood's `audio.core`.
+pub fn bounce_engine_mono_wav<E: sinter_synth.SynthEngine>(
+    mut engine: E,
+    events: [sinter_protocol.EngineEvent],
+    sample_rate: u32,
+    total_frames: u64,
+    block_size: u64,
+) -> Vec<u8> fails { audio.Error } {
+    let blk = if block_size == 0 { 256u64 } else { block_size }
+    let sr_f = sample_rate.to_f32()
+    engine.prepare(sr_f, blk)
+
+    let mono = Vec.with_capacity<f32>(total_frames)
+    let buf_l = Vec.with_capacity<f32>(blk)
+    let buf_r = Vec.with_capacity<f32>(blk)
+    for _ in 0..blk {
+        buf_l.push(0.0)
+        buf_r.push(0.0)
+    }
+
+    let rendered: u64 = 0
+    while rendered < total_frames {
+        let rem = total_frames - rendered
+        let chunk = if rem < blk { rem } else { blk }
+        for i in 0..chunk {
+            buf_l[i] = 0.0
+            buf_r[i] = 0.0
+        }
+        let block_events = Vec.new<sinter_protocol.EngineEvent>()
+        let block_end = rendered + chunk
+        for k in 0..events.len() {
+            let off = events[k].sample_offset.to_u64()
+            if off >= rendered && off < block_end {
+                let ev = events[k]
+                block_events.push(sinter_protocol.EngineEvent {
+                    target: ev.target,
+                    sample_offset: (off - rendered).to_u32(),
+                    kind: ev.kind,
+                })
+            }
+        }
+        engine.process_block(
+            mut buf_l.items.slice_mut(0, chunk),
+            mut buf_r.items.slice_mut(0, chunk),
+            block_events.view_of(),
+            sr_f,
+        )
+        for i in 0..chunk {
+            mono.push((buf_l[i] + buf_r[i]) * 0.5)
+        }
+        rendered = rendered + chunk
+    }
+    audio.encode_wav_mono_i16(mono.view_of(), sample_rate)?
+}
+
+/// Writes an offline WAV render of any `SynthEngine` to `path` using `std.sys.Fs`.
+pub fn bounce_engine_to_file<E: sinter_synth.SynthEngine>(
+    path: str,
+    mut engine: E,
+    events: [sinter_protocol.EngineEvent],
+    sample_rate: u32,
+    total_frames: u64,
+) needs { std.sys.Fs } fails { audio.Error, std.sys.IoError } {
+    let wav = bounce_engine_mono_wav(mut engine, events, sample_rate, total_frames, 256u64)?
+    std.sys.Fs.write(path, wav)?
+}

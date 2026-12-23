@@ -1,0 +1,25 @@
+/// `sinter_sdk`: unified Sinter Kit facade combining protocol, synth contracts,
+/// musical logic, hardware UI, and offline WAV bounce over Blood's `audio` and `ui`.
+Package {
+    name: "sinter_sdk"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_logic", caps: [.Fs] },
+        Dep { name: "sinter_ui" },
+        Dep { name: "audio", source: .Blood, caps: [.Fs] },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_sdk"
+            include: ["pkg/sinter_sdk/*.blood"]
+            exclude: ["pkg/sinter_sdk/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_sdk/*_tests.blood"]
+        }
+    ]
+}

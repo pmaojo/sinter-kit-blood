@@ -1,0 +1,25 @@
+/// `sinter_logic`: musical time, transport state machine, project document,
+/// undo/redo history with coalescing, MIDI routing/learn, and versioned persistence.
+Package {
+    name: "sinter_logic"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "yaml", source: .Blood },
+    ]
+    test_deps: [
+        Dep { name: "verify", source: .Blood },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_logic"
+            include: ["pkg/sinter_logic/*.blood"]
+            exclude: ["pkg/sinter_logic/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_logic/*_tests.blood"]
+        }
+    ]
+}

@@ -1,0 +1,37 @@
+namespace hello_synth
+
+test "HelloSynth passes SynthEngine contract harness" {
+    let synth = HelloSynth.new(8, 48000.0)
+    sinter_synth.assert_engine_contract(mut synth, 48000.0)
+}
+
+test "HelloSynth bounces chord phrase to WAV in MemFs" {
+    provide { std.sys.MemFs } {
+        let synth = HelloSynth.new(6, 48000.0)
+        let eid = sinter_protocol.EngineId.new(0)
+        let events = Vec.new<sinter_protocol.EngineEvent>()
+        events.push(sinter_protocol.EngineEvent.note_on(eid, 0, 48, 0.85))
+        events.push(sinter_protocol.EngineEvent.note_on(eid, 0, 55, 0.75))
+        events.push(sinter_protocol.EngineEvent.note_on(eid, 0, 64, 0.70))
+        events.push(sinter_protocol.EngineEvent.note_off(eid, 12000, 48))
+        events.push(sinter_protocol.EngineEvent.note_off(eid, 12000, 55))
+        events.push(sinter_protocol.EngineEvent.note_off(eid, 12000, 64))
+
+        sinter_sdk.bounce_engine_to_file("chord.wav", mut synth, events.view_of(), 48000u32, 24000u64)?
+        let bytes = std.sys.Fs.read("chord.wav")?
+        // RIFF header (44 bytes) + 24000 * 2 bytes PCM16 = 48044 bytes.
+        assert bytes.len() == 48044
+        assert bytes[0] == 82u8 && bytes[1] == 73u8 && bytes[2] == 70u8 && bytes[3] == 70u8
+    }
+}
+
+test "HelloSynth UI panel passes ui.lint_layout cleanly" {
+    let sc = ui.Scene.open<AppMsg>(256u64, 640.0, 260.0)
+    let sh = ui.FakeShell {}
+    let st = AppState { gate_on: true }
+    let _ = st.vu.step(0.8, 0.05)
+
+    let _ = sc.step_outline_with(st, mut sh, ui.OutlineText {}, draw_app)
+    let findings = ui.lint_layout(sc, ui.LayoutLintConfig {})
+    assert findings.len() == 0
+}

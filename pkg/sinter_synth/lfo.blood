@@ -1,0 +1,104 @@
+namespace sinter_synth
+
+/// Waveform shapes for the free-running LFO.
+@derive(Copy, Eq)
+pub enum LfoShape {
+    Sine,
+    Triangle,
+    Saw,
+    Square,
+}
+
+/// Zero-allocation bipolar [-1.0, 1.0] LFO.
+@derive(Copy)
+pub struct Lfo {
+    pub phase: f64 = 0.0,
+    pub rate_hz: f32 = 1.0,
+    pub shape: LfoShape = .Sine,
+}
+
+pub fn Lfo.new(rate_hz: f32, shape: LfoShape) -> Lfo {
+    Lfo { phase: 0.0, rate_hz: rate_hz, shape: shape }
+}
+
+pub fn Lfo.reset(mut lfo: Lfo) {
+    lfo.phase = 0.0
+}
+
+pub fn Lfo.next_sample(mut lfo: Lfo, sample_rate: f32) -> f32 {
+    let sr = if sample_rate > 1.0 { sample_rate.to_f64() } else { 44100.0 }
+    let p = lfo.phase
+    let out: f64 = match lfo.shape {
+        .Sine => std.f64.sin(p * 6.283185307179586),
+        .Triangle => {
+            if p < 0.25 {
+                p * 4.0
+            } else if p < 0.75 {
+                2.0 - p * 4.0
+            } else {
+                p * 4.0 - 4.0
+            }
+        }
+        .Saw => 2.0 * p - 1.0,
+        .Square => if p < 0.5 { 1.0 } else { -1.0 },
+    }
+    let rate = if lfo.rate_hz < 0.0 { 0.0 } else { lfo.rate_hz.to_f64() }
+    lfo.phase = lfo.phase + rate / sr
+    if lfo.phase >= 1.0 {
+        lfo.phase = lfo.phase - 1.0
+    }
+    out.to_f32()
+}
+
+/// Single modulation routing slot: source -> destination with bipolar depth.
+@derive(Copy, Eq)
+pub struct ModSlot {
+    pub source_id: u16 = 0,
+    pub dest_id: u16 = 0,
+    pub depth: f32 = 0.0,
+    pub enabled: bool = false,
+}
+
+/// Fixed-capacity modulation matrix (zero heap allocation after construction).
+pub struct ModMatrix {
+    pub slots: Vec<ModSlot>,
+}
+
+pub fn ModMatrix.new(capacity: u64) -> ModMatrix {
+    let cap = if capacity == 0 { 8 } else { capacity }
+    let slots = Vec.with_capacity<ModSlot>(cap)
+    for _ in 0..cap {
+        slots.push(ModSlot {})
+    }
+    ModMatrix { slots: move slots }
+}
+
+pub fn ModMatrix.set_slot(mut m: ModMatrix, idx: u64, src: u16, dst: u16, depth: f32) {
+    if idx < m.slots.len() {
+        m.slots[idx] = ModSlot {
+            source_id: src,
+            dest_id: dst,
+            depth: depth,
+            enabled: true,
+        }
+    }
+}
+
+pub fn ModMatrix.clear_slot(mut m: ModMatrix, idx: u64) {
+    if idx < m.slots.len() {
+        m.slots[idx] = ModSlot {}
+    }
+}
+
+/// Evaluates total modulation contribution for `dest_id` given source values indexed by `source_id`.
+pub fn ModMatrix.evaluate_dest(m: ModMatrix, dest_id: u16, sources: [f32]) -> f32 {
+    let acc: f32 = 0.0
+    for i in 0..m.slots.len() {
+        let slot = m.slots[i]
+        let src_i = slot.source_id.to_u64()
+        if slot.enabled && slot.dest_id == dest_id && src_i < sources.len() {
+            acc = acc + sources[src_i] * slot.depth
+        }
+    }
+    acc
+}

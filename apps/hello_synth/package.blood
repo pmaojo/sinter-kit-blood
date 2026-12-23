@@ -1,0 +1,28 @@
+/// `hello_synth`: minimal vertical-slice instrument built with Sinter Kit Blood SDK.
+Package {
+    name: "hello_synth"
+    entry: "hello_synth.main"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_logic", caps: [.Fs] },
+        Dep { name: "sinter_ui" },
+        Dep { name: "sinter_sdk", caps: [.Fs] },
+        Dep { name: "audio", source: .Blood, caps: [.Fs] },
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] },
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true },
+    ]
+    batches: [
+        Batch {
+            name: "hello_synth"
+            include: ["apps/hello_synth/*.blood"]
+            exclude: ["apps/hello_synth/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["apps/hello_synth/*_tests.blood"]
+        }
+    ]
+}

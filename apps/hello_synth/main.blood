@@ -1,0 +1,70 @@
+namespace hello_synth
+
+@derive(Copy, Eq)
+pub enum AppMsg {
+    ToggleTheme,
+    TriggerNote,
+}
+
+@derive(Copy)
+pub struct AppState {
+    pub cutoff_norm: f32 = 0.62,
+    pub reso_norm: f32 = 0.28,
+    pub attack_norm: f32 = 0.12,
+    pub release_norm: f32 = 0.30,
+    pub gain_norm: f32 = 0.72,
+    pub gate_on: bool = false,
+    pub classic_theme: bool = false,
+    pub vu: sinter_ui.VuBallistics = sinter_ui.VuBallistics {},
+}
+
+pub fn draw_app(s: AppState, mut v: ui.View<AppMsg>) {
+    let theme = if s.classic_theme {
+        sinter_ui.HardwareTheme.classic_synth()
+    } else {
+        sinter_ui.HardwareTheme.studio_dark()
+    }
+    let root_st = v.style(ui.Style { bg: .Some(theme.chassis), pad: ui.Insets.all(20.0) })
+    let title_st = v.style(ui.Style { color: .Some(theme.text_primary), font: ui.Font { scale: 1.25 } })
+    let card_st = v.style(ui.Style {
+        bg: .Some(theme.surface),
+        border: .Some(theme.border),
+        border_w: 1.0,
+        radius: 8.0,
+        pad: ui.Insets.all(14.0),
+    })
+
+    v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 14.0, style: root_st }) { mut v =>
+        v.row("header", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 12.0 }) { mut v =>
+            v.text("title", "SINTER KIT // HELLO SYNTH", title_st)
+            sinter_ui.led(mut v, "gate", "GATE", s.gate_on, theme)
+            v.button("note_btn", "Trigger C4", AppMsg.TriggerNote)
+            v.button("theme_btn", "Switch Theme", AppMsg.ToggleTheme)
+        }
+        v.row("deck", ui.Box { w: .Fill, h: .Hug, align: .Center, gap: 18.0, style: card_st }) { mut v =>
+            sinter_ui.knob(mut v, "cutoff", "CUTOFF", s.cutoff_norm, 60.0, theme)
+            sinter_ui.knob(mut v, "reso", "RESO", s.reso_norm, 60.0, theme)
+            sinter_ui.knob(mut v, "atk", "ATTACK", s.attack_norm, 60.0, theme)
+            sinter_ui.knob(mut v, "rel", "RELEASE", s.release_norm, 60.0, theme)
+            sinter_ui.fader(mut v, "gain", "LEVEL", s.gain_norm, 34.0, 112.0, theme)
+            sinter_ui.vu_meter(mut v, "vu", "OUT", s.vu, 22.0, 112.0, theme)
+        }
+    }
+}
+
+pub fn on_msg(mut s: AppState, move msg: AppMsg, mut _cmds: ui.Cmds<AppMsg>) {
+    match move msg {
+        AppMsg.ToggleTheme => s.classic_theme = !s.classic_theme,
+        AppMsg.TriggerNote => {
+            s.gate_on = !s.gate_on
+            let target = if s.gate_on { 0.82 } else { 0.0 }
+            let _ = s.vu.step(target, 0.05)
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost } {
+        ui.app.run("Sinter Kit — Hello Synth", 640.0, 260.0, AppState {}, draw_app, on_msg)
+    }
+}

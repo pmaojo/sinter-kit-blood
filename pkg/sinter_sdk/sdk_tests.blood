@@ -1,0 +1,27 @@
+namespace sinter_sdk
+
+test "declarative panel json round trip" {
+    let spec = sinter_ui.PanelSpec {
+        title: "Mini Sub",
+        theme_name: "classic_synth",
+        widgets: [
+            sinter_ui.WidgetSpec {
+                id: sinter_protocol.WidgetId.new(1),
+                param: sinter_protocol.ParamId.new(1),
+                label: "CUTOFF",
+                kind: .Knob,
+            },
+            sinter_ui.WidgetSpec {
+                id: sinter_protocol.WidgetId.new(2),
+                param: sinter_protocol.ParamId.new(2),
+                label: "LEVEL",
+                kind: .Fader,
+            },
+        ],
+    }
+    let raw = save_panel_json(spec)
+    let back = load_panel_json(raw)?
+    assert back.title == "Mini Sub"
+    assert back.theme_name == "classic_synth"
+    assert back.widgets.len() == 2
+}

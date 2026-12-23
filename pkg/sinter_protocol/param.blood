@@ -1,0 +1,99 @@
+namespace sinter_protocol
+
+/// Physical unit displayed for a parameter.
+@derive(Copy, Eq, std.Json)
+pub enum ParamUnit {
+    None,
+    Hz,
+    Db,
+    Ms,
+    Percent,
+    Semitones,
+    Ratio,
+    Bool,
+}
+
+/// Mapping curve between normalized [0, 1] control space and physical range.
+@derive(Copy, Eq, std.Json)
+pub enum ParamCurve {
+    Linear,
+    Log,
+    Exp,
+}
+
+/// Declarative descriptor for an instrument or effect parameter.
+@derive(std.Json)
+pub struct ParamSpec {
+    pub id: ParamId,
+    pub name: str,
+    pub min: f64,
+    pub max: f64,
+    pub default_value: f64,
+    pub unit: ParamUnit = .None,
+    pub curve: ParamCurve = .Linear,
+}
+
+fn clamp_f64(x: f64, lo: f64, hi: f64) -> f64 {
+    if x < lo {
+        return lo
+    }
+    if x > hi {
+        return hi
+    }
+    x
+}
+
+/// Clamps a physical value to [min, max].
+pub fn ParamSpec.clamp_physical(p: ParamSpec, value: f64) -> f64 {
+    clamp_f64(value, p.min, p.max)
+}
+
+/// Maps a physical value in [min, max] to normalized [0.0, 1.0].
+pub fn ParamSpec.normalize(p: ParamSpec, value: f64) -> f64 {
+    let span = p.max - p.min
+    if span <= 0.0 {
+        return 0.0
+    }
+    let clamped = p.clamp_physical(value)
+    match p.curve {
+        .Linear => (clamped - p.min) / span,
+        .Log => {
+            if p.min > 0.0 && p.max > p.min {
+                let num = std.f64.ln(clamped / p.min)
+                let den = std.f64.ln(p.max / p.min)
+                clamp_f64(num / den, 0.0, 1.0)
+            } else {
+                (clamped - p.min) / span
+            }
+        }
+        .Exp => {
+            let lin = (clamped - p.min) / span
+            clamp_f64(std.f64.sqrt(lin), 0.0, 1.0)
+        }
+    }
+}
+
+/// Maps a normalized [0.0, 1.0] value to physical [min, max].
+pub fn ParamSpec.denormalize(p: ParamSpec, norm: f64) -> f64 {
+    let t = clamp_f64(norm, 0.0, 1.0)
+    let span = p.max - p.min
+    if span <= 0.0 {
+        return p.min
+    }
+    match p.curve {
+        .Linear => p.min + t * span,
+        .Log => {
+            if p.min > 0.0 && p.max > p.min {
+                p.min * std.f64.pow(p.max / p.min, t)
+            } else {
+                p.min + t * span
+            }
+        }
+        .Exp => p.min + (t * t) * span,
+    }
+}
+
+/// Normalized position of the default value.
+pub fn ParamSpec.default_norm(p: ParamSpec) -> f64 {
+    p.normalize(p.default_value)
+}

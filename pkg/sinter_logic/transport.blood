@@ -1,0 +1,64 @@
+namespace sinter_logic
+
+/// Playback state of the musical transport.
+@derive(Copy, Eq, std.Json)
+pub enum TransportState {
+    Stopped,
+    Playing,
+    Recording,
+}
+
+/// Deterministic transport state machine (play/stop/record/seek/loop wrap).
+@derive(Copy, std.Json)
+pub struct Transport {
+    pub state: TransportState = .Stopped,
+    pub position: MusicalPosition = MusicalPosition {},
+    pub tempo: Tempo = Tempo {},
+    pub time_sig: TimeSignature = TimeSignature {},
+    pub loop_region: LoopRegion = LoopRegion {},
+}
+
+pub fn Transport.new(bpm: f64) -> Transport {
+    Transport { tempo: Tempo.new(bpm) }
+}
+
+pub fn Transport.play(mut tr: Transport) {
+    tr.state = .Playing
+}
+
+pub fn Transport.record(mut tr: Transport) {
+    tr.state = .Recording
+}
+
+pub fn Transport.stop(mut tr: Transport) {
+    tr.state = .Stopped
+}
+
+pub fn Transport.seek(mut tr: Transport, beats: f64) {
+    tr.position = MusicalPosition { beats: if beats < 0.0 { 0.0 } else { beats } }
+}
+
+pub fn Transport.is_running(tr: Transport) -> bool {
+    tr.state != .Stopped
+}
+
+/// Advances transport by `frames` audio samples. Returns `true` if the loop wrapped.
+pub fn Transport.advance_frames(mut tr: Transport, frames: u64, sample_rate: f64) -> bool {
+    if !tr.is_running() || sample_rate <= 0.0 {
+        return false
+    }
+    let spb = tr.tempo.samples_per_beat(sample_rate)
+    if spb <= 0.0 {
+        return false
+    }
+    let next_beats = tr.position.beats + (frames.to_f64() / spb)
+    if tr.loop_region.enabled && tr.loop_region.is_valid() && next_beats >= tr.loop_region.end_beats {
+        let len = tr.loop_region.end_beats - tr.loop_region.start_beats
+        let overshoot = next_beats - tr.loop_region.end_beats
+        let wrapped = tr.loop_region.start_beats + (overshoot - (overshoot / len).to_u64().to_f64() * len)
+        tr.position = MusicalPosition { beats: wrapped }
+        return true
+    }
+    tr.position = MusicalPosition { beats: next_beats }
+    false
+}

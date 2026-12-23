@@ -1,0 +1,87 @@
+namespace sinter_protocol
+
+fn abs_f64(x: f64) -> f64 {
+    if x < 0.0 {
+        -x
+    } else {
+        x
+    }
+}
+
+test "linear parameter round trip" {
+    let spec = ParamSpec {
+        id: ParamId.new(1),
+        name: "Gain",
+        min: -60.0,
+        max: 12.0,
+        default_value: 0.0,
+        unit: .Db,
+        curve: .Linear,
+    }
+    let n = spec.normalize(0.0)
+    let back = spec.denormalize(n)
+    assert abs_f64(back - 0.0) < 0.0001
+    assert spec.normalize(-100.0) == 0.0
+    assert spec.normalize(100.0) == 1.0
+}
+
+test "log frequency parameter round trip" {
+    let cutoff = ParamSpec {
+        id: ParamId.new(2),
+        name: "Cutoff",
+        min: 20.0,
+        max: 20000.0,
+        default_value: 1000.0,
+        unit: .Hz,
+        curve: .Log,
+    }
+    let mid = cutoff.denormalize(0.5)
+    assert mid > 600.0 && mid < 650.0
+    let back = cutoff.normalize(mid)
+    assert abs_f64(back - 0.5) < 0.0001
+}
+
+test "property: normalize always stays in [0, 1]" (seed: u64, mut t: std.Tape) {
+    let spec = ParamSpec {
+        id: ParamId.new(3),
+        name: "Resonance",
+        min: 0.1,
+        max: 10.0,
+        default_value: 0.7,
+        unit: .Ratio,
+        curve: .Exp,
+    }
+    let raw = (t.pick(2000).to_f64() - 500.0) / 50.0
+    let norm = spec.normalize(raw)
+    assert norm >= 0.0 && norm <= 1.0
+    let back = spec.denormalize(norm)
+    assert back >= spec.min - 0.0001 && back <= spec.max + 0.0001
+}
+
+test "engine event constructors" {
+    let eid = EngineId.new(7)
+    let ev = EngineEvent.note_on(eid, 64, 60, 0.8)
+    assert ev.target == eid
+    assert ev.sample_offset == 64
+    match ev.kind {
+        .NoteOn { note, velocity } => {
+            assert note == 60
+            assert velocity > 0.79 && velocity < 0.81
+        }
+        _ => assert false,
+    }
+}
+
+test "telemetry json round trip" {
+    let tel = AudioTelemetry {
+        master: MeterReading { peak_l: 0.5, peak_r: 0.75, rms_l: 0.2, rms_r: 0.3 },
+        voices: VoiceTelemetry { active: 4, max_voices: 16 },
+        dsp_load: 0.12,
+        xruns: 0,
+    }
+    let encoded = std.json.encode(tel)
+    let decoded = std.json.decode<AudioTelemetry>(encoded)?
+    assert decoded.voices.active == 4
+    assert decoded.voices.max_voices == 16
+    assert decoded.master.peak_mono() > 0.74
+}

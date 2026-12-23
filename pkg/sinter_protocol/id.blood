@@ -1,0 +1,51 @@
+namespace sinter_protocol
+
+/// Opaque identifier for an audio engine or instrument slot.
+@derive(Copy, Eq, Hash, std.Json)
+pub struct EngineId {
+    pub raw: u32,
+}
+
+pub fn EngineId.new(raw: u32) -> EngineId {
+    EngineId { raw: raw }
+}
+
+/// Opaque identifier for a parameter inside an instrument or effect.
+@derive(Copy, Eq, Hash, std.Json)
+pub struct ParamId {
+    pub raw: u32,
+}
+
+pub fn ParamId.new(raw: u32) -> ParamId {
+    ParamId { raw: raw }
+}
+
+/// Opaque identifier for a track in a project document.
+@derive(Copy, Eq, Hash, std.Json)
+pub struct TrackId {
+    pub raw: u32,
+}
+
+pub fn TrackId.new(raw: u32) -> TrackId {
+    TrackId { raw: raw }
+}
+
+/// Opaque identifier for a clip in a project document.
+@derive(Copy, Eq, Hash, std.Json)
+pub struct ClipId {
+    pub raw: u32,
+}
+
+pub fn ClipId.new(raw: u32) -> ClipId {
+    ClipId { raw: raw }
+}
+
+/// Opaque identifier for a UI control in a panel.
+@derive(Copy, Eq, Hash, std.Json)
+pub struct WidgetId {
+    pub raw: u32,
+}
+
+pub fn WidgetId.new(raw: u32) -> WidgetId {
+    WidgetId { raw: raw }
+}

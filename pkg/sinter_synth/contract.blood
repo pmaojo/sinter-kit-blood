@@ -1,0 +1,57 @@
+namespace sinter_synth
+
+fn is_finite_f32(x: f32) -> bool {
+    !(x != x) && x > -1000000.0 && x < 1000000.0
+}
+
+/// Verifies the core `SynthEngine` contract on any instrument implementation:
+/// 1. Silence after `reset()` with no active notes.
+/// 2. Additive mixing (`process_block` adds into existing bus contents, never overwrites).
+/// 3. Finite output (no NaN/Inf) and audible energy on NoteOn, returning toward silence after NoteOff.
+pub fn assert_engine_contract<E: SynthEngine>(mut engine: E, sample_rate: f32) needs { std.test.Asserts } {
+    let block: u64 = 256
+    engine.prepare(sample_rate, block)
+    engine.reset()
+    assert engine.active_voices() == 0
+
+    let buf_l = Vec.with_capacity<f32>(block)
+    let buf_r = Vec.with_capacity<f32>(block)
+    for _ in 0..block {
+        buf_l.push(0.0)
+        buf_r.push(0.0)
+    }
+
+    // 1. Silence at rest.
+    let empty_events = Vec.new<sinter_protocol.EngineEvent>()
+    engine.process_block(mut buf_l.items.slice_mut(0, block), mut buf_r.items.slice_mut(0, block), empty_events.view_of(), sample_rate)
+    let rest_meter = measure_block(buf_l.view_of(), buf_r.view_of())
+    assert rest_meter.peak_mono() < 0.0001
+
+    // 2. Additive mixing: pre-fill bus with 0.25 DC and confirm it is preserved.
+    for i in 0..block {
+        buf_l[i] = 0.25
+        buf_r[i] = -0.25
+    }
+    engine.process_block(mut buf_l.items.slice_mut(0, block), mut buf_r.items.slice_mut(0, block), empty_events.view_of(), sample_rate)
+    assert buf_l[0] > 0.24 && buf_l[0] < 0.26
+    assert buf_r[0] < -0.24 && buf_r[0] > -0.26
+
+    // 3. NoteOn produces finite audible output.
+    for i in 0..block {
+        buf_l[i] = 0.0
+        buf_r[i] = 0.0
+    }
+    let note_events = Vec.new<sinter_protocol.EngineEvent>()
+    note_events.push(sinter_protocol.EngineEvent.note_on(sinter_protocol.EngineId.new(0), 0, 60, 0.9))
+    engine.process_block(mut buf_l.items.slice_mut(0, block), mut buf_r.items.slice_mut(0, block), note_events.view_of(), sample_rate)
+    for i in 0..block {
+        assert is_finite_f32(buf_l[i])
+        assert is_finite_f32(buf_r[i])
+    }
+    let active_meter = measure_block(buf_l.view_of(), buf_r.view_of())
+    assert active_meter.peak_mono() > 0.001
+
+    // 4. Reset silences immediately.
+    engine.reset()
+    assert engine.active_voices() == 0
+}

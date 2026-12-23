@@ -1,0 +1,166 @@
+namespace hello_synth
+
+pub const PARAM_CUTOFF: u32 = 1
+pub const PARAM_RESONANCE: u32 = 2
+pub const PARAM_ATTACK: u32 = 3
+pub const PARAM_RELEASE: u32 = 4
+pub const PARAM_GAIN: u32 = 5
+
+/// Polyphonic subtractive synth combining `sinter_synth` contracts with Blood's
+/// zero-allocation 4-stage nonlinear ZDF `audio.LadderFilter`.
+pub struct HelloSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub env_params: sinter_synth.EnvelopeParams,
+    pub filter_l: audio.LadderFilter,
+    pub filter_r: audio.LadderFilter,
+    pub cutoff_smooth: sinter_synth.ParamSmoother,
+    pub cutoff_hz: f32 = 1800.0,
+    pub resonance: f32 = 0.25,
+    pub master_gain: f32 = 0.35,
+    pub sample_rate: f32 = 48000.0,
+}
+
+pub fn HelloSynth.new(max_voices: u64, sample_rate: f32) -> HelloSynth {
+    let cap = if max_voices == 0 { 4u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap {
+        envs.push(sinter_synth.Envelope.new())
+    }
+    let sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+    HelloSynth {
+        vm: sinter_synth.VoiceManager.new(cap),
+        envs: move envs,
+        env_params: sinter_synth.EnvelopeParams {
+            attack_s: 0.008,
+            hold_s: 0.0,
+            decay_s: 0.14,
+            sustain: 0.65,
+            release_s: 0.18,
+        },
+        filter_l: audio.LadderFilter.new_at_sr(1800.0, 0.25, 1.1, sr),
+        filter_r: audio.LadderFilter.new_at_sr(1800.0, 0.25, 1.1, sr),
+        cutoff_smooth: sinter_synth.ParamSmoother.new(1800.0, 12.0, sr),
+        cutoff_hz: 1800.0,
+        resonance: 0.25,
+        master_gain: 0.35,
+        sample_rate: sr,
+    }
+}
+
+impl sinter_synth.SynthEngine for HelloSynth {
+    fn prepare(mut e: HelloSynth, sample_rate: f32, _max_block_size: u64) {
+        let sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.sample_rate = sr
+        e.filter_l = audio.LadderFilter.new_at_sr(e.cutoff_hz, e.resonance, 1.1, sr)
+        e.filter_r = audio.LadderFilter.new_at_sr(e.cutoff_hz, e.resonance, 1.1, sr)
+        e.cutoff_smooth = sinter_synth.ParamSmoother.new(e.cutoff_hz, 12.0, sr)
+        e.reset()
+    }
+
+    fn handle_event(mut e: HelloSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let slot = e.vm.allocate(note, velocity, 0)
+                if slot < e.envs.len() {
+                    e.envs[slot].trigger()
+                }
+            }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() {
+                    if e.vm.voices[i].note == note && i < e.envs.len() {
+                        e.envs[i].release()
+                    }
+                }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+
+    fn process_block(
+        mut e: HelloSynth,
+        mut out_l: [f32],
+        mut out_r: [f32],
+        events: [sinter_protocol.EngineEvent],
+        sample_rate: f32,
+    ) {
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sample_rate }
+        let sr_f64 = sr.to_f64()
+
+        for s in 0..n {
+            for k in 0..events.len() {
+                if events[k].sample_offset.to_u64() == s {
+                    e.handle_event(events[k])
+                }
+            }
+            let cut = e.cutoff_smooth.next()
+            e.filter_l.set_params_at_sr(cut, e.resonance, 1.1, sr)
+            e.filter_r.set_params_at_sr(cut, e.resonance, 1.1, sr)
+
+            let raw_l: f32 = 0.0
+            let raw_r: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(e.env_params, sr)
+                    if !e.envs[v].is_active() {
+                        e.vm.free_slot(v)
+                    } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note).to_f64()
+                        // PolyBLEP-free warm sawtooth for lightweight vertical slice.
+                        let saw = (2.0 * e.vm.voices[v].phase - 1.0).to_f32()
+                        e.vm.voices[v].phase = e.vm.voices[v].phase + hz / sr_f64
+                        if e.vm.voices[v].phase >= 1.0 {
+                            e.vm.voices[v].phase = e.vm.voices[v].phase - 1.0
+                        }
+                        let voice_sig = saw * amp * e.vm.voices[v].velocity * 0.25
+                        raw_l = raw_l + voice_sig
+                        raw_r = raw_r + voice_sig
+                    }
+                }
+            }
+            let filt_l = e.filter_l.step(raw_l) * e.master_gain
+            let filt_r = e.filter_r.step(raw_r) * e.master_gain
+            out_l[s] = out_l[s] + filt_l
+            out_r[s] = out_r[s] + filt_r
+        }
+        e.filter_l.flush_denorm()
+        e.filter_r.flush_denorm()
+    }
+
+    fn reset(mut e: HelloSynth) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() {
+            e.envs[i].reset()
+        }
+        e.filter_l = audio.LadderFilter.new_at_sr(e.cutoff_hz, e.resonance, 1.1, e.sample_rate)
+        e.filter_r = audio.LadderFilter.new_at_sr(e.cutoff_hz, e.resonance, 1.1, e.sample_rate)
+    }
+
+    fn active_voices(e: HelloSynth) -> u32 {
+        e.vm.active_count()
+    }
+
+    fn set_param(mut e: HelloSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == PARAM_CUTOFF {
+            let clamped = if value < 40.0 { 40.0 } else if value > 18000.0 { 18000.0 } else { value }
+            e.cutoff_hz = clamped
+            e.cutoff_smooth.set_target(clamped)
+        } else if id.raw == PARAM_RESONANCE {
+            e.resonance = if value < 0.0 { 0.0 } else if value > 0.95 { 0.95 } else { value }
+        } else if id.raw == PARAM_ATTACK {
+            e.env_params.attack_s = if value < 0.001 { 0.001 } else if value > 2.0 { 2.0 } else { value }
+        } else if id.raw == PARAM_RELEASE {
+            e.env_params.release_s = if value < 0.005 { 0.005 } else if value > 4.0 { 4.0 } else { value }
+        } else if id.raw == PARAM_GAIN {
+            e.master_gain = if value < 0.0 { 0.0 } else if value > 1.0 { 1.0 } else { value }
+        }
+    }
+
+    fn name(_e: HelloSynth) -> str {
+        "HelloSynth"
+    }
+}
