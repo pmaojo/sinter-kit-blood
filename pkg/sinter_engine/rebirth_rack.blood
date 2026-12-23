@@ -1,0 +1,186 @@
+namespace sinter_engine
+
+/// Playback mode for the RB-338 rack (Pattern loop vs. Song chain).
+@derive(Copy, Eq, std.Json)
+pub enum RebirthMode {
+    Pattern,
+    Song,
+}
+
+/// Per-instrument RB-338 mixer strip and continuous FX sends (0.0..1.0).
+/// Units: 0 = TB-303 A, 1 = TB-303 B, 2 = TR-808, 3 = TR-909.
+@derive(Copy, std.Json)
+pub struct UnitSend {
+    pub level: f32 = 0.78,
+    pub pan: f32 = 0.0,
+    pub mute: bool = false,
+    pub solo: bool = false,
+    pub send_dist: f32 = 0.0,
+    pub send_pcf: f32 = 0.0,
+    pub send_glitch: f32 = 0.0,
+    pub send_delay: f32 = 0.0,
+    pub send_reverb: f32 = 0.0,
+}
+
+/// Zero-allocation 4-unit RB-338 routing & FX bus mixer over `GlitchRack` + `MasterRack`.
+pub struct RebirthRack {
+    pub strips: Vec<UnitSend>,
+    pub glitch: sinter_dsp.GlitchRack,
+    pub master: MasterRack,
+    pub mode: RebirthMode = .Pattern,
+    pub bpm: f64 = 132.0,
+    pub swing: f64 = 0.12,
+    pub master_level: f32 = 0.85,
+    pub peak_l: f32 = 0.0,
+    pub peak_r: f32 = 0.0,
+}
+
+pub fn RebirthRack.new(sample_rate: f64) -> RebirthRack {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let strips = Vec.with_capacity<UnitSend>(4u64)
+    // 0: TB-303 A, 1: TB-303 B, 2: TR-808, 3: TR-909
+    strips.push(UnitSend { level: 0.78, pan: -0.08, send_dist: 0.25, send_pcf: 0.75, send_glitch: 0.4, send_delay: 0.35, send_reverb: 0.18 })
+    strips.push(UnitSend { level: 0.62, pan: 0.14,  send_dist: 0.12, send_pcf: 0.2,  send_glitch: 0.65, send_delay: 0.48, send_reverb: 0.28 })
+    strips.push(UnitSend { level: 0.82, pan: 0.0,   send_dist: 0.0,  send_pcf: 0.0,  send_glitch: 0.85, send_delay: 0.1,  send_reverb: 0.12 })
+    strips.push(UnitSend { level: 0.76, pan: 0.0,   send_dist: 0.15, send_pcf: 0.0,  send_glitch: 0.7,  send_delay: 0.18, send_reverb: 0.16 })
+
+    let glitch = sinter_dsp.GlitchRack.new(sr)
+    let master = MasterRack.new(sr)
+    master.sync_tempo(132.0)
+
+    RebirthRack {
+        strips: move strips,
+        glitch: move glitch,
+        master: move master,
+    }
+}
+
+/// Updates tempo and syncs both `GlitchRack` and `MasterRack` ping-pong delay times.
+pub fn RebirthRack.set_bpm(mut rack: RebirthRack, bpm: f64) {
+    let clamped = if bpm < 40.0 { 40.0 } else if bpm > 240.0 { 240.0 } else { bpm }
+    rack.bpm = clamped
+    rack.glitch.set_tempo(clamped)
+    rack.master.sync_tempo(clamped)
+}
+
+/// Returns true if any of the 4 units is soloed.
+pub fn RebirthRack.any_solo(rack: RebirthRack) -> bool {
+    for i in 0..rack.strips.len() {
+        if rack.strips[i].solo { return true }
+    }
+    false
+}
+
+/// Returns true when unit `idx` is audible (respects mute and solo-in-place).
+pub fn RebirthRack.is_unit_audible(rack: RebirthRack, idx: u64) -> bool {
+    if idx >= rack.strips.len() { return false }
+    let s = rack.strips[idx]
+    if s.mute { return false }
+    if rack.any_solo() { return s.solo }
+    true
+}
+
+/// Routes each of the 4 instruments through its own dry + FX send levels
+/// (`dist`, `pcf`, `glitch`, `delay`, `reverb`) into `out_l`/`out_r`, then runs
+/// master compression and limiting. Performs zero heap allocations.
+pub fn RebirthRack.mix_and_process(
+    mut rack: RebirthRack,
+    u0_l: [f32], u0_r: [f32],
+    u1_l: [f32], u1_r: [f32],
+    u2_l: [f32], u2_r: [f32],
+    u3_l: [f32], u3_r: [f32],
+    mut out_l: [f32], mut out_r: [f32],
+) {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    let has_solo = rack.any_solo()
+    let pl: f32 = 0.0
+    let pr: f32 = 0.0
+
+    for i in 0..n {
+        let dry_l: f32 = 0.0
+        let dry_r: f32 = 0.0
+        let dist_l: f32 = 0.0
+        let dist_r: f32 = 0.0
+        let pcf_l: f32 = 0.0
+        let pcf_r: f32 = 0.0
+        let gl_l: f32 = 0.0
+        let gl_r: f32 = 0.0
+        let dly_l: f32 = 0.0
+        let dly_r: f32 = 0.0
+        let rev_l: f32 = 0.0
+        let rev_r: f32 = 0.0
+
+        for u in 0..4u64 {
+            let st = rack.strips[u]
+            if st.mute || (has_solo && !st.solo) { continue }
+            let l_in: f32 = if u == 0u64 { u0_l[i] } else if u == 1u64 { u1_l[i] } else if u == 2u64 { u2_l[i] } else { u3_l[i] }
+            let r_in: f32 = if u == 0u64 { u0_r[i] } else if u == 1u64 { u1_r[i] } else if u == 2u64 { u2_r[i] } else { u3_r[i] }
+            let pan = audio.clamp_f32(st.pan, -1.0, 1.0)
+            let sl = l_in * st.level * (1.0 - (if pan > 0.0 { pan } else { 0.0 }))
+            let sr = r_in * st.level * (1.0 + (if pan < 0.0 { pan } else { 0.0 }))
+
+            dry_l = dry_l + sl
+            dry_r = dry_r + sr
+            dist_l = dist_l + sl * audio.clamp_f32(st.send_dist, 0.0, 1.0)
+            dist_r = dist_r + sr * audio.clamp_f32(st.send_dist, 0.0, 1.0)
+            pcf_l = pcf_l + sl * audio.clamp_f32(st.send_pcf, 0.0, 1.0)
+            pcf_r = pcf_r + sr * audio.clamp_f32(st.send_pcf, 0.0, 1.0)
+            gl_l = gl_l + sl * audio.clamp_f32(st.send_glitch, 0.0, 1.0)
+            gl_r = gl_r + sr * audio.clamp_f32(st.send_glitch, 0.0, 1.0)
+            dly_l = dly_l + sl * audio.clamp_f32(st.send_delay, 0.0, 1.0)
+            dly_r = dly_r + sr * audio.clamp_f32(st.send_delay, 0.0, 1.0)
+            rev_l = rev_l + sl * audio.clamp_f32(st.send_reverb, 0.0, 1.0)
+            rev_r = rev_r + sr * audio.clamp_f32(st.send_reverb, 0.0, 1.0)
+        }
+
+        let wl: f32 = dry_l
+        let wr: f32 = dry_r
+
+        if rack.master.sat_on {
+            wl = wl + rack.master.sat_l.process_sample(dist_l)
+            wr = wr + rack.master.sat_r.process_sample(dist_r)
+        }
+        if rack.master.pcf_on {
+            let (pl_, pr_) = rack.master.pcf.process_frame(pcf_l, pcf_r)
+            wl = wl + pl_
+            wr = wr + pr_
+        }
+        if rack.glitch.hold_mask != 0u32 {
+            let (gl_o, gr_o) = rack.glitch.process_frame(gl_l, gl_r)
+            wl = wl + gl_o
+            wr = wr + gr_o
+        } else {
+            let _ = rack.glitch.process_frame(gl_l, gl_r)
+        }
+        if rack.master.delay_on {
+            let (dl, dr) = rack.master.delay.process_frame(dly_l, dly_r)
+            wl = wl + dl
+            wr = wr + dr
+        }
+        if rack.master.reverb_on {
+            let (rl, rr) = rack.master.reverb.process_frame(rev_l, rev_r)
+            wl = wl + rl
+            wr = wr + rr
+        }
+        if rack.master.comp_on {
+            let (kl, kr) = rack.master.comp.process_frame(wl, wr)
+            wl = kl
+            wr = kr
+        }
+        if rack.master.limiter_on {
+            let (ll, lr) = rack.master.limiter.process_frame(wl, wr)
+            wl = ll
+            wr = lr
+        }
+        let l = wl * rack.master_level
+        let r = wr * rack.master_level
+        out_l[i] = l
+        out_r[i] = r
+        let al = if l < 0.0 { -l } else { l }
+        let ar = if r < 0.0 { -r } else { r }
+        if al > pl { pl = al }
+        if ar > pr { pr = ar }
+    }
+    rack.peak_l = pl
+    rack.peak_r = pr
+}

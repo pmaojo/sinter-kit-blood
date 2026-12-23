@@ -1,0 +1,38 @@
+namespace sinter_engine
+
+@test
+fn rebirth_rack_solo_mute_and_per_instrument_sends() {
+    let rack = RebirthRack.new(48000.0)
+    assert(rack.is_unit_audible(0u64))
+    rack.strips[0].solo = true
+    assert(rack.is_unit_audible(0u64))
+    assert(!rack.is_unit_audible(1u64))
+    rack.strips[0].solo = false
+    rack.strips[2].mute = true
+    assert(!rack.is_unit_audible(2u64))
+
+    rack.strips[2].mute = false
+    rack.set_bpm(138.0)
+    assert(rack.bpm > 137.9 && rack.bpm < 138.1)
+    assert(rack.glitch.bpm > 137.9 && rack.glitch.bpm < 138.1)
+
+    // Route only unit 0 to Glitch and hold Lofi + Distortion.
+    rack.strips[0].send_glitch = 1.0
+    rack.strips[1].send_glitch = 0.0
+    rack.glitch.set_hold(.Lofi, true)
+    rack.glitch.set_hold(.Distortion, true)
+
+    let u0: Vec<f32> = [0.5, 0.5, 0.5, 0.5]
+    let z: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+    let ol: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+    let or_: Vec<f32> = [0.0, 0.0, 0.0, 0.0]
+    rack.mix_and_process(
+        u0.view_of(), u0.view_of(),
+        z.view_of(), z.view_of(),
+        z.view_of(), z.view_of(),
+        z.view_of(), z.view_of(),
+        mut ol, mut or_,
+    )
+    assert(rack.peak_l > 0.01)
+    assert(rack.peak_r > 0.01)
+}

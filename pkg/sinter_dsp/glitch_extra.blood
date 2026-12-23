@@ -1,0 +1,117 @@
+namespace sinter_dsp
+
+/// Stereo TPT state-variable sweep filter ported from `rackai-effects/src/glitch_extra.rs` (MIT).
+/// Preallocated scalar state: zero heap allocations during `process_frame`.
+pub struct SweepFilter {
+    pub low_l: f32 = 0.0,
+    pub band_l: f32 = 0.0,
+    pub low_r: f32 = 0.0,
+    pub band_r: f32 = 0.0,
+}
+
+pub fn SweepFilter.reset(mut f: SweepFilter) {
+    f.low_l = 0.0
+    f.band_l = 0.0
+    f.low_r = 0.0
+    f.band_r = 0.0
+}
+
+/// Processes one stereo frame. `progress` in `0..1` sweeps LP downward (16 kHz -> 180 Hz)
+/// or HP upward (40 Hz -> 6 kHz).
+pub fn SweepFilter.process_frame(
+    mut f: SweepFilter,
+    in_l: f32,
+    in_r: f32,
+    progress: f32,
+    resonance: f32,
+    high_pass: bool,
+    sample_rate: f32,
+) -> (f32, f32) {
+    let p = audio.clamp_f32(progress, 0.0, 1.0)
+    let from_hz: f32 = if high_pass { 40.0 } else { 16000.0 }
+    let to_hz: f32 = if high_pass { 6000.0 } else { 180.0 }
+    let ratio = (to_hz / from_hz).to_f64()
+    let raw_cut = from_hz.to_f64() * std.f64.powf(ratio, p.to_f64())
+    let max_cut = sample_rate.to_f64() * 0.45
+    let cutoff = if raw_cut < max_cut { raw_cut } else { max_cut }
+    let g = std.f64.tan(3.141592653589793 * cutoff / sample_rate.to_f64()).to_f32()
+    let damping = 2.0 - 1.85 * audio.clamp_f32(resonance, 0.0, 1.0)
+    let a1 = 1.0 / (1.0 + g * (g + damping))
+
+    let high_l = (in_l - (damping + g) * f.band_l - f.low_l) * a1
+    let band_l = g * high_l + f.band_l
+    let low_l = g * band_l + f.low_l
+    f.band_l = g * high_l + band_l
+    f.low_l = g * band_l + low_l
+
+    let high_r = (in_r - (damping + g) * f.band_r - f.low_r) * a1
+    let band_r = g * high_r + f.band_r
+    let low_r = g * band_r + f.low_r
+    f.band_r = g * high_r + band_r
+    f.low_r = g * band_r + low_r
+
+    if high_pass { (high_l, high_r) } else { (low_l, low_r) }
+}
+
+/// Fixed-capacity stereo capture ring buffer for time-domain Glitch FX
+/// (Tape Stop, Retrigger/Stutter, Reverser, Stretcher, Shuffler).
+pub struct GlitchRing {
+    pub buf_l: Vec<f32>,
+    pub buf_r: Vec<f32>,
+    pub cap: u64 = 65536,
+    pub write_pos: u64 = 0,
+    pub read_pos: f64 = 0.0,
+    pub tape_speed: f32 = 1.0,
+    pub slice_start: u64 = 0,
+    pub slice_len: u64 = 12000,
+    pub slice_cursor: u64 = 0,
+}
+
+pub fn GlitchRing.new(capacity: u64) -> GlitchRing {
+    let cap = if capacity < 1024u64 { 1024u64 } else { capacity }
+    let bl = Vec.with_capacity<f32>(cap)
+    let br = Vec.with_capacity<f32>(cap)
+    for _ in 0..cap {
+        bl.push(0.0)
+        br.push(0.0)
+    }
+    GlitchRing {
+        buf_l: move bl,
+        buf_r: move br,
+        cap: cap,
+    }
+}
+
+pub fn GlitchRing.reset(mut r: GlitchRing) {
+    for i in 0..r.cap {
+        r.buf_l[i] = 0.0
+        r.buf_r[i] = 0.0
+    }
+    r.write_pos = 0u64
+    r.read_pos = 0.0
+    r.tape_speed = 1.0
+    r.slice_start = 0u64
+    r.slice_cursor = 0u64
+}
+
+pub fn GlitchRing.write(mut r: GlitchRing, in_l: f32, in_r: f32) {
+    let idx = r.write_pos % r.cap
+    r.buf_l[idx] = in_l
+    r.buf_r[idx] = in_r
+    r.write_pos = (r.write_pos + 1u64) % r.cap
+}
+
+pub fn GlitchRing.read_at(r: GlitchRing, pos: u64) -> (f32, f32) {
+    let idx = pos % r.cap
+    (r.buf_l[idx], r.buf_r[idx])
+}
+
+/// Captures the most recent `slice_len` frames as the active loop/reverse window.
+pub fn GlitchRing.capture_slice(mut r: GlitchRing, len_samples: u64) {
+    let clamped = if len_samples < 64u64 { 64u64 } else if len_samples >= r.cap { r.cap - 1u64 } else { len_samples }
+    r.slice_len = clamped
+    r.slice_start = (r.write_pos + r.cap - clamped) % r.cap
+    r.slice_cursor = 0u64
+    r.read_pos = r.write_pos.to_f64()
+    r.tape_speed = 1.0
+}

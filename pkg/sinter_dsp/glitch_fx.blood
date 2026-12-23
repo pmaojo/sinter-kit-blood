@@ -1,0 +1,259 @@
+namespace sinter_dsp
+
+/// Glitch FX live performance lanes matching `rackai-effects::glitch::GlitchLane` (MIT).
+@derive(Copy, Eq, std.Json)
+pub enum GlitchLane {
+    Randomizer,
+    Modulator,
+    TapeStop,
+    Retrigger,
+    Reverser,
+    Stretcher,
+    Lofi,
+    Distortion,
+    Gater,
+    Delay,
+    Shuffler,
+    FilterLow,
+    FilterHigh,
+}
+
+/// Bitmask index for a `GlitchLane`.
+pub fn glitch_lane_bit(lane: GlitchLane) -> u32 {
+    match lane {
+        .Randomizer => 1u32 << 0u32,
+        .Modulator => 1u32 << 1u32,
+        .TapeStop => 1u32 << 2u32,
+        .Retrigger => 1u32 << 3u32,
+        .Reverser => 1u32 << 4u32,
+        .Stretcher => 1u32 << 5u32,
+        .Lofi => 1u32 << 6u32,
+        .Distortion => 1u32 << 7u32,
+        .Gater => 1u32 << 8u32,
+        .Delay => 1u32 << 9u32,
+        .Shuffler => 1u32 << 10u32,
+        .FilterLow => 1u32 << 11u32,
+        .FilterHigh => 1u32 << 12u32,
+    }
+}
+
+/// Zero-allocation Glitch FX rack with hold lanes, capture ring, and serial FX chain.
+/// Architecture mirrors `rackai-effects/src/glitch.rs` (MIT):
+/// capture ring (TapeStop / Retrigger / Reverser / Stretcher / Shuffler)
+/// -> Modulator -> Lofi -> Distortion -> Gater -> SweepFilter (LP/HP) -> Delay.
+pub struct GlitchRack {
+    pub ring: GlitchRing,
+    pub sweep: SweepFilter = SweepFilter {},
+    pub sat_l: TanhAdaa,
+    pub sat_r: TanhAdaa,
+    pub delay: StereoDelay,
+    pub hold_mask: u32 = 0,
+    pub prev_mask: u32 = 0,
+    pub bpm: f64 = 132.0,
+    pub division_beats: f64 = 0.25,
+    pub tape_stop_ms: f32 = 420.0,
+    pub lofi_bits: f32 = 5.0,
+    pub lofi_hold: u32 = 4,
+    pub lofi_counter: u32 = 0,
+    pub lofi_last_l: f32 = 0.0,
+    pub lofi_last_r: f32 = 0.0,
+    pub dist_drive: f32 = 6.0,
+    pub mod_freq_hz: f32 = 220.0,
+    pub mod_phase: f32 = 0.0,
+    pub gater_mask: u8 = 0xAAu8,
+    pub gater_pos: u64 = 0,
+    pub sweep_progress: f32 = 0.0,
+    pub mix: f32 = 1.0,
+    pub sr: f64 = 48000.0,
+}
+
+pub fn GlitchRack.new(sample_rate: f64) -> GlitchRack {
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let delay = StereoDelay.new(48000u64)
+    delay.delay_samples_l = sync_delay_samples(132.0, 0.25, sr)
+    delay.delay_samples_r = sync_delay_samples(132.0, 0.25, sr)
+    delay.feedback = 0.62
+    delay.mix = 0.85
+
+    GlitchRack {
+        ring: GlitchRing.new(65536u64),
+        sat_l: TanhAdaa.new(6.0, 0.85),
+        sat_r: TanhAdaa.new(6.0, 0.85),
+        delay: move delay,
+        sr: sr,
+    }
+}
+
+pub fn GlitchRack.set_hold(mut g: GlitchRack, lane: GlitchLane, on: bool) {
+    let bit = glitch_lane_bit(lane)
+    if on {
+        g.hold_mask = g.hold_mask | bit
+    } else {
+        g.hold_mask = g.hold_mask & (0xFFFFFFFFu32 ^ bit)
+    }
+}
+
+pub fn GlitchRack.release_all(mut g: GlitchRack) {
+    g.hold_mask = 0u32
+    g.sweep_progress = 0.0
+    g.ring.tape_speed = 1.0
+}
+
+pub fn GlitchRack.set_tempo(mut g: GlitchRack, bpm: f64) {
+    let b = if bpm < 40.0 { 40.0 } else if bpm > 240.0 { 240.0 } else { bpm }
+    g.bpm = b
+    let d = sync_delay_samples(b, g.division_beats, g.sr)
+    g.delay.delay_samples_l = d
+    g.delay.delay_samples_r = d
+}
+
+pub fn GlitchRack.reset(mut g: GlitchRack) {
+    g.ring.reset()
+    g.sweep.reset()
+    g.sat_l.reset()
+    g.sat_r.reset()
+    g.delay.reset()
+    g.lofi_counter = 0u32
+    g.lofi_last_l = 0.0
+    g.lofi_last_r = 0.0
+    g.mod_phase = 0.0
+    g.gater_pos = 0u64
+    g.sweep_progress = 0.0
+    g.prev_mask = 0u32
+}
+
+fn quantize_sample(x: f32, bits: f32) -> f32 {
+    let b = audio.clamp_f32(bits, 2.0, 16.0)
+    let levels = std.f64.powf(2.0, b.to_f64() - 1.0).to_f32()
+    let scaled = x * levels
+    let rounded = (if scaled >= 0.0 { scaled + 0.5 } else { scaled - 0.5 }).to_i32().to_f32()
+    rounded / levels
+}
+
+/// Processes one stereo frame with zero heap allocations.
+/// With `hold_mask == 0`, returns `(in_l, in_r)` bit-identically while still feeding the capture ring.
+pub fn GlitchRack.process_frame(mut g: GlitchRack, in_l: f32, in_r: f32) -> (f32, f32) {
+    let mask = g.hold_mask
+    let sr32 = g.sr.to_f32()
+    let div_len = (sync_delay_samples(g.bpm, g.division_beats, g.sr)).to_u64()
+    let slice_len = if div_len < 128u64 { 128u64 } else { div_len }
+
+    // Latch capture window on rising edges of time-domain lanes.
+    let time_bits = glitch_lane_bit(.TapeStop)
+        | glitch_lane_bit(.Retrigger)
+        | glitch_lane_bit(.Reverser)
+        | glitch_lane_bit(.Stretcher)
+        | glitch_lane_bit(.Shuffler)
+    if (mask & time_bits) != 0u32 && (g.prev_mask & time_bits) == 0u32 {
+        g.ring.capture_slice(slice_len)
+    }
+    if (mask & (glitch_lane_bit(.FilterLow) | glitch_lane_bit(.FilterHigh))) == 0u32 {
+        g.sweep_progress = 0.0
+    }
+    g.prev_mask = mask
+
+    g.ring.write(in_l, in_r)
+    if mask == 0u32 {
+        return (in_l, in_r)
+    }
+
+    let l = in_l
+    let r = in_r
+
+    // Time-domain priority: TapeStop > Retrigger > Reverser > Stretcher > Shuffler.
+    if (mask & glitch_lane_bit(.TapeStop)) != 0u32 {
+        let dec = 1.0 / (audio.clamp_f32(g.tape_stop_ms, 40.0, 2000.0) * 0.001 * sr32)
+        g.ring.tape_speed = audio.clamp_f32(g.ring.tape_speed - dec, 0.0, 1.0)
+        g.ring.read_pos = g.ring.read_pos + g.ring.tape_speed.to_f64()
+        let (tl, tr) = g.ring.read_at(g.ring.read_pos.to_u64())
+        l = tl * g.ring.tape_speed
+        r = tr * g.ring.tape_speed
+    } else if (mask & glitch_lane_bit(.Retrigger)) != 0u32 {
+        let pos = g.ring.slice_start + (g.ring.slice_cursor % g.ring.slice_len)
+        g.ring.slice_cursor = g.ring.slice_cursor + 1u64
+        let (sl, sr_) = g.ring.read_at(pos)
+        l = sl
+        r = sr_
+    } else if (mask & glitch_lane_bit(.Reverser)) != 0u32 {
+        let off = g.ring.slice_len - 1u64 - (g.ring.slice_cursor % g.ring.slice_len)
+        g.ring.slice_cursor = g.ring.slice_cursor + 1u64
+        let (rl, rr) = g.ring.read_at(g.ring.slice_start + off)
+        l = rl
+        r = rr
+    } else if (mask & glitch_lane_bit(.Stretcher)) != 0u32 {
+        let half = (g.ring.slice_cursor / 2u64) % g.ring.slice_len
+        g.ring.slice_cursor = g.ring.slice_cursor + 1u64
+        let (sl, sr_) = g.ring.read_at(g.ring.slice_start + half)
+        l = sl
+        r = sr_
+    } else if (mask & glitch_lane_bit(.Shuffler)) != 0u32 {
+        let seg = g.ring.slice_len / 4u64
+        let s_safe = if seg == 0u64 { 1u64 } else { seg }
+        let step_in = (g.ring.slice_cursor / s_safe) & 3u64
+        let perm: u64 = if step_in == 0u64 { 2u64 } else if step_in == 1u64 { 0u64 } else if step_in == 2u64 { 3u64 } else { 1u64 }
+        let pos = g.ring.slice_start + perm * s_safe + (g.ring.slice_cursor % s_safe)
+        g.ring.slice_cursor = g.ring.slice_cursor + 1u64
+        let (sl, sr_) = g.ring.read_at(pos)
+        l = sl
+        r = sr_
+    }
+
+    // Serial processing chain.
+    if (mask & glitch_lane_bit(.Modulator)) != 0u32 {
+        let carrier = audio.fast_sin01(g.mod_phase)
+        g.mod_phase = audio.wrap01(g.mod_phase + g.mod_freq_hz / sr32)
+        l = l * carrier
+        r = r * carrier
+    }
+    if (mask & glitch_lane_bit(.Lofi)) != 0u32 {
+        if g.lofi_counter == 0u32 {
+            g.lofi_last_l = quantize_sample(l, g.lofi_bits)
+            g.lofi_last_r = quantize_sample(r, g.lofi_bits)
+        }
+        g.lofi_counter = (g.lofi_counter + 1u32) % (if g.lofi_hold == 0u32 { 1u32 } else { g.lofi_hold })
+        l = g.lofi_last_l
+        r = g.lofi_last_r
+    }
+    if (mask & glitch_lane_bit(.Distortion)) != 0u32 {
+        g.sat_l.drive = audio.clamp_f32(g.dist_drive, 1.0, 20.0)
+        g.sat_r.drive = g.sat_l.drive
+        l = g.sat_l.process_sample(l)
+        r = g.sat_r.process_sample(r)
+    }
+    if (mask & glitch_lane_bit(.Gater)) != 0u32 {
+        let gate_step = ((g.gater_pos / (slice_len / 2u64 + 1u64)) & 7u64).to_u8()
+        g.gater_pos = g.gater_pos + 1u64
+        if ((g.gater_mask >> gate_step) & 1u8) == 0u8 {
+            l = 0.0
+            r = 0.0
+        }
+    }
+    if (mask & glitch_lane_bit(.FilterLow)) != 0u32 {
+        g.sweep_progress = audio.clamp_f32(g.sweep_progress + 1.0 / (slice_len.to_f32() * 4.0), 0.0, 1.0)
+        let (fl, fr) = g.sweep.process_frame(l, r, g.sweep_progress, 0.72, false, sr32)
+        l = fl
+        r = fr
+    } else if (mask & glitch_lane_bit(.FilterHigh)) != 0u32 {
+        g.sweep_progress = audio.clamp_f32(g.sweep_progress + 1.0 / (slice_len.to_f32() * 4.0), 0.0, 1.0)
+        let (fl, fr) = g.sweep.process_frame(l, r, g.sweep_progress, 0.72, true, sr32)
+        l = fl
+        r = fr
+    }
+    if (mask & glitch_lane_bit(.Delay)) != 0u32 {
+        let (dl, dr) = g.delay.process_frame(l, r)
+        l = dl
+        r = dr
+    }
+
+    let m = audio.clamp_f32(g.mix, 0.0, 1.0)
+    (in_l * (1.0 - m) + l * m, in_r * (1.0 - m) + r * m)
+}
+
+pub fn GlitchRack.process_block(mut g: GlitchRack, mut buf_l: [f32], mut buf_r: [f32]) {
+    let n = if buf_l.len() < buf_r.len() { buf_l.len() } else { buf_r.len() }
+    for i in 0..n {
+        let (ol, or_) = g.process_frame(buf_l[i], buf_r[i])
+        buf_l[i] = ol
+        buf_r[i] = or_
+    }
+}

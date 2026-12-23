@@ -1,0 +1,124 @@
+namespace sinter_ui
+
+/// Classic ReBirth RB-338 brushed aluminum silver chassis (TB-303 / TR-909 rack aesthetic).
+pub fn HardwareTheme.rebirth_silver() -> HardwareTheme {
+    HardwareTheme {
+        chassis: ui.Color.srgb(198u8, 202u8, 208u8, 1.0),
+        surface: ui.Color.srgb(218u8, 222u8, 226u8, 1.0),
+        border: ui.Color.srgb(118u8, 124u8, 134u8, 1.0),
+        cap_body: ui.Color.srgb(42u8, 45u8, 52u8, 1.0),
+        cap_rim: ui.Color.srgb(142u8, 148u8, 158u8, 1.0),
+        track_bg: ui.Color.srgb(30u8, 34u8, 40u8, 1.0),
+        accent: ui.Color.srgb(228u8, 72u8, 36u8, 1.0),
+        accent_dim: ui.Color.srgb(122u8, 42u8, 26u8, 1.0),
+        text_primary: ui.Color.srgb(26u8, 30u8, 36u8, 1.0),
+        text_muted: ui.Color.srgb(78u8, 84u8, 94u8, 1.0),
+        led_on: ui.Color.srgb(255u8, 52u8, 36u8, 1.0),
+        led_off: ui.Color.srgb(72u8, 28u8, 24u8, 1.0),
+        meter_green: ui.Color.srgb(44u8, 188u8, 88u8, 1.0),
+        meter_amber: ui.Color.srgb(232u8, 162u8, 24u8, 1.0),
+        meter_red: ui.Color.srgb(224u8, 44u8, 40u8, 1.0),
+        light_angle_rad: -2.2,
+    }
+}
+
+/// Authentic TR-808 matte charcoal faceplate with red/orange/yellow/white step legends.
+pub fn HardwareTheme.tr808_charcoal() -> HardwareTheme {
+    HardwareTheme {
+        chassis: ui.Color.srgb(24u8, 24u8, 26u8, 1.0),
+        surface: ui.Color.srgb(34u8, 34u8, 38u8, 1.0),
+        border: ui.Color.srgb(68u8, 68u8, 74u8, 1.0),
+        cap_body: ui.Color.srgb(22u8, 22u8, 24u8, 1.0),
+        cap_rim: ui.Color.srgb(112u8, 112u8, 118u8, 1.0),
+        track_bg: ui.Color.srgb(14u8, 14u8, 16u8, 1.0),
+        accent: ui.Color.srgb(244u8, 118u8, 32u8, 1.0),
+        accent_dim: ui.Color.srgb(122u8, 56u8, 18u8, 1.0),
+        text_primary: ui.Color.srgb(242u8, 238u8, 228u8, 1.0),
+        text_muted: ui.Color.srgb(168u8, 164u8, 156u8, 1.0),
+        led_on: ui.Color.srgb(255u8, 48u8, 32u8, 1.0),
+        led_off: ui.Color.srgb(58u8, 20u8, 16u8, 1.0),
+        meter_green: ui.Color.srgb(72u8, 208u8, 108u8, 1.0),
+        meter_amber: ui.Color.srgb(248u8, 196u8, 44u8, 1.0),
+        meter_red: ui.Color.srgb(232u8, 52u8, 44u8, 1.0),
+        light_angle_rad: -2.3561945,
+    }
+}
+
+/// Authentic TR-909 warm light-grey faceplate with charcoal silkscreen and amber/orange LEDs.
+pub fn HardwareTheme.tr909_classic() -> HardwareTheme {
+    HardwareTheme {
+        chassis: ui.Color.srgb(184u8, 182u8, 174u8, 1.0),
+        surface: ui.Color.srgb(206u8, 204u8, 196u8, 1.0),
+        border: ui.Color.srgb(108u8, 106u8, 98u8, 1.0),
+        cap_body: ui.Color.srgb(68u8, 68u8, 66u8, 1.0),
+        cap_rim: ui.Color.srgb(154u8, 152u8, 146u8, 1.0),
+        track_bg: ui.Color.srgb(44u8, 44u8, 42u8, 1.0),
+        accent: ui.Color.srgb(232u8, 102u8, 36u8, 1.0),
+        accent_dim: ui.Color.srgb(128u8, 54u8, 22u8, 1.0),
+        text_primary: ui.Color.srgb(28u8, 28u8, 26u8, 1.0),
+        text_muted: ui.Color.srgb(84u8, 82u8, 76u8, 1.0),
+        led_on: ui.Color.srgb(255u8, 84u8, 24u8, 1.0),
+        led_off: ui.Color.srgb(74u8, 32u8, 18u8, 1.0),
+        meter_green: ui.Color.srgb(48u8, 184u8, 92u8, 1.0),
+        meter_amber: ui.Color.srgb(240u8, 172u8, 32u8, 1.0),
+        meter_red: ui.Color.srgb(220u8, 48u8, 40u8, 1.0),
+        light_angle_rad: -2.15,
+    }
+}
+
+/// Returns the iconic TR-808 color group for step index `0..15` (Red, Orange, Yellow, White).
+pub fn tr808_step_color(step_idx: u64) -> ui.Color {
+    let q = (step_idx % 16u64) / 4u64
+    if q == 0u64 {
+        ui.Color.srgb(222u8, 52u8, 44u8, 1.0)
+    } else if q == 1u64 {
+        ui.Color.srgb(236u8, 122u8, 36u8, 1.0)
+    } else if q == 2u64 {
+        ui.Color.srgb(238u8, 198u8, 46u8, 1.0)
+    } else {
+        ui.Color.srgb(236u8, 234u8, 224u8, 1.0)
+    }
+}
+
+/// Draws a 16-step TR-808 colored button row with active mask & playhead (<= 36 strokes).
+pub fn draw_tr808_step_row_canvas(
+    mut c: ui.canvas.Ctx,
+    w: f32,
+    h: f32,
+    active_mask: u16,
+    playhead: u8,
+    theme: HardwareTheme,
+) {
+    let step_w = w / 16.0
+    let cy = h * 0.5
+    let bar_h = if h > 10.0 { h - 10.0 } else { 8.0 }
+    for i in 0..16u64 {
+        let is_on = ((active_mask >> i.to_u16()) & 1u16) != 0u16
+        let is_head = playhead.to_u64() == i
+        let x0 = i.to_f32() * step_w + 3.0
+        let x1 = (i.to_f32() + 1.0) * step_w - 3.0
+        let base_col = tr808_step_color(i)
+        let st = ui.canvas.StrokeStyle { width: bar_h, ink: base_col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new(x0 + 3.0, cy), ui.canvas.Pt.new(x1 - 3.0, cy), st)
+        let led_col = if is_head { theme.text_primary } else if is_on { theme.led_on } else { theme.led_off }
+        let lst = ui.canvas.StrokeStyle { width: 3.5, ink: led_col, caps: ui.CAP_ROUND }
+        c.line(ui.canvas.Pt.new((x0 + x1) * 0.5 - 3.0, cy - bar_h * 0.35), ui.canvas.Pt.new((x0 + x1) * 0.5 + 3.0, cy - bar_h * 0.35), lst)
+    }
+}
+
+/// Draws a beveled metallic rack ear screw following `theme.light_angle_rad` (<= 4 strokes).
+pub fn draw_rack_screw_canvas(mut c: ui.canvas.Ctx, size: f32, theme: HardwareTheme) {
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let r = size * 0.38
+    let rim = ui.canvas.StrokeStyle { width: 1.5, ink: theme.cap_rim, caps: ui.CAP_ROUND }
+    c.arc(ui.canvas.Pt.new(cx, cy), r, 0.0, 6.2831853, rim)
+    let slot = ui.canvas.StrokeStyle { width: 1.5, ink: theme.border, caps: ui.CAP_ROUND }
+    let cos_a = std.f32.cos(theme.light_angle_rad)
+    let sin_a = std.f32.sin(theme.light_angle_rad)
+    c.line(
+        ui.canvas.Pt.new(cx - cos_a * r * 0.6, cy - sin_a * r * 0.6),
+        ui.canvas.Pt.new(cx + cos_a * r * 0.6, cy + sin_a * r * 0.6),
+        slot,
+    )
+}

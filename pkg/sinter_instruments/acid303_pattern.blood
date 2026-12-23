@@ -1,0 +1,110 @@
+namespace sinter_instruments
+
+/// 16-step TB-303 pattern with bank/slot metadata and non-RT editing helpers.
+@derive(std.Json)
+pub struct AcidPattern {
+    pub steps: Vec<AcidStep>,
+    pub name: str = "A1",
+}
+
+/// Allocates a blank 16-step TB-303 pattern tuned to C2 (MIDI 36).
+pub fn AcidPattern.empty(name: str) -> AcidPattern {
+    let steps = Vec.with_capacity<AcidStep>(16u64)
+    for _ in 0..16u64 {
+        steps.push(AcidStep { active: false, note: 36u8, accent: false, slide: false })
+    }
+    AcidPattern { steps: move steps, name: name }
+}
+
+/// Factory classic acid bassline pattern for immediate RB-338 playback.
+pub fn AcidPattern.classic_acid(name: str) -> AcidPattern {
+    let p = AcidPattern.empty(name)
+    let notes: Vec<u8> = [36, 36, 48, 36, 39, 39, 43, 41, 36, 36, 48, 46, 43, 43, 39, 41]
+    let gates: Vec<bool> = [true, false, true, true, true, false, true, true, true, true, false, true, true, false, true, true]
+    let accs: Vec<bool> = [true, false, false, false, true, false, false, false, true, false, false, true, false, false, false, true]
+    let slds: Vec<bool> = [false, false, true, false, false, false, true, false, false, false, false, true, false, false, true, false]
+    for i in 0..16u64 {
+        p.steps[i] = AcidStep {
+            active: gates[i],
+            note: notes[i],
+            accent: accs[i],
+            slide: slds[i],
+        }
+    }
+    p
+}
+
+/// Clears all gates and flags in the pattern without reallocating.
+pub fn AcidPattern.clear(mut p: AcidPattern) {
+    for i in 0..p.steps.len() {
+        p.steps[i].active = false
+        p.steps[i].accent = false
+        p.steps[i].slide = false
+    }
+}
+
+/// Transposes every step in the pattern by `semitones`, clamped to MIDI 24..72.
+pub fn AcidPattern.transpose(mut p: AcidPattern, semitones: i32) {
+    for i in 0..p.steps.len() {
+        let next = p.steps[i].note.to_i32() + semitones
+        let clamped = if next < 24 { 24 } else if next > 72 { 72 } else { next }
+        p.steps[i].note = clamped.to_u8()
+    }
+}
+
+/// Clones the step data into a new independent `AcidPattern`.
+pub fn AcidPattern.duplicate(p: AcidPattern, new_name: str) -> AcidPattern {
+    let out = Vec.with_capacity<AcidStep>(p.steps.len())
+    for i in 0..p.steps.len() {
+        out.push(p.steps[i])
+    }
+    AcidPattern { steps: move out, name: new_name }
+}
+
+/// Deterministic pseudo-random acid pattern generator seeded by `seed`.
+pub fn AcidPattern.randomize(mut p: AcidPattern, seed: u64, base_note: u8) {
+    let state: u64 = if seed == 0u64 { 0x3030_9090_8080_1337u64 } else { seed }
+    let scale: Vec<u8> = [0, 3, 5, 7, 10, 12]
+    for i in 0..p.steps.len() {
+        state = state * 6364136223846793005u64 + 1442695040888963407u64
+        let r1 = ((state >> 32) & 0xFFu64)
+        let r2 = ((state >> 40) & 0xFFu64)
+        let r3 = ((state >> 48) & 0xFFu64)
+        let degree = (r1 % 6u64)
+        let raw_note = base_note.to_i32() + scale[degree].to_i32()
+        let note = if raw_note > 72 { 72u8 } else { raw_note.to_u8() }
+        p.steps[i] = AcidStep {
+            active: (r1 % 100u64) < 68u64,
+            note: note,
+            accent: (r2 % 100u64) < 28u64,
+            slide: (r3 % 100u64) < 22u64,
+        }
+    }
+}
+
+/// Fixed 8-slot quick bank (A1..A4, B1..B4) for instant RB-338 pattern switching.
+pub struct AcidBank {
+    pub slots: Vec<AcidPattern>,
+    pub active_idx: u64 = 0,
+}
+
+pub fn AcidBank.new() -> AcidBank {
+    let names: Vec<str> = ["A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4"]
+    let slots = Vec.with_capacity<AcidPattern>(8u64)
+    for i in 0..8u64 {
+        if i == 0u64 {
+            slots.push(AcidPattern.classic_acid(names[i]))
+        } else {
+            let pat = AcidPattern.empty(names[i])
+            pat.randomize(0xA303_0001u64 + i * 7919u64, 36u8)
+            slots.push(move pat)
+        }
+    }
+    AcidBank { slots: move slots, active_idx: 0u64 }
+}
+
+pub fn AcidBank.select(mut bank: AcidBank, idx: u64) {
+    if idx < bank.slots.len() {
+        bank.active_idx = idx
+    }
+}
