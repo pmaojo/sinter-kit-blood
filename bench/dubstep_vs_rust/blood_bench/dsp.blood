@@ -1,0 +1,99 @@
+namespace dubstep_bench
+
+pub const SR: f64 = 48000.0
+pub const TAU: f64 = 6.283185307179586
+
+@inline
+pub fn fast_tanh(x: f64) -> f64 {
+    if x > 18.0 { return 1.0 }
+    if x < -18.0 { return -1.0 }
+    let e2 = std.f64.exp(2.0 * x)
+    (e2 - 1.0) / (e2 + 1.0)
+}
+
+@inline
+fn ad1_tanh(x: f64) -> f64 {
+    let ax = if x < 0.0 { -x } else { x }
+    ax + std.f64.ln(1.0 + std.f64.exp(-2.0 * ax)) - 0.6931471805599453
+}
+
+/// 4-stage nonlinear ladder filter driven at audio-rate.
+@derive(Copy)
+pub struct Ladder4 {
+    pub s0: f64 = 0.0,
+    pub s1: f64 = 0.0,
+    pub s2: f64 = 0.0,
+    pub s3: f64 = 0.0,
+}
+
+@inline
+pub fn Ladder4.step(mut f: Ladder4, x: f64, cutoff_hz: f64, res: f64) -> f64 {
+    let fc = if cutoff_hz < 30.0 { 30.0 } else if cutoff_hz > 16000.0 { 16000.0 } else { cutoff_hz }
+    let g = 1.0 - std.f64.exp(-TAU * fc / SR)
+    let fb = res * f.s3
+    let u = fast_tanh(x - fb)
+    f.s0 = f.s0 + g * (u - fast_tanh(f.s0))
+    f.s1 = f.s1 + g * (fast_tanh(f.s0) - fast_tanh(f.s1))
+    f.s2 = f.s2 + g * (fast_tanh(f.s1) - fast_tanh(f.s2))
+    f.s3 = f.s3 + g * (fast_tanh(f.s2) - fast_tanh(f.s3))
+    f.s3
+}
+
+/// 1st-order ADAA tanh waveshaper.
+@derive(Copy)
+pub struct AdaaSat {
+    pub x_prev: f64 = 0.0,
+    pub ad_prev: f64 = 0.0,
+}
+
+@inline
+pub fn AdaaSat.step(mut s: AdaaSat, input: f64, drive: f64) -> f64 {
+    let x = input * drive
+    let ad = ad1_tanh(x)
+    let dx = x - s.x_prev
+    let adx = if dx < 0.0 { -dx } else { dx }
+    let wet = if adx < 0.00001 {
+        fast_tanh(0.5 * (x + s.x_prev))
+    } else {
+        (ad - s.ad_prev) / dx
+    }
+    s.x_prev = x
+    s.ad_prev = ad
+    wet
+}
+
+/// Direct Form II Transposed RBJ Biquad.
+@derive(Copy)
+pub struct Biquad {
+    pub b0: f64 = 1.0,
+    pub b1: f64 = 0.0,
+    pub b2: f64 = 0.0,
+    pub a1: f64 = 0.0,
+    pub a2: f64 = 0.0,
+    pub z1: f64 = 0.0,
+    pub z2: f64 = 0.0,
+}
+
+pub fn Biquad.peak(freq: f64, q: f64, gain_db: f64) -> Biquad {
+    let w0 = TAU * freq / SR
+    let cw = std.f64.cos(w0)
+    let sw = std.f64.sin(w0)
+    let alpha = sw / (2.0 * q)
+    let a_lin = std.f64.pow(10.0, gain_db / 40.0)
+    let a0 = 1.0 + alpha / a_lin
+    let inv = 1.0 / a0
+    Biquad {
+        b0: (1.0 + alpha * a_lin) * inv,
+        b1: (-2.0 * cw) * inv,
+        b2: (1.0 - alpha * a_lin) * inv,
+        a1: (-2.0 * cw) * inv,
+        a2: (1.0 - alpha / a_lin) * inv,
+    }
+}
+
+pub fn Biquad.step(mut b: Biquad, x: f64) -> f64 {
+    let y = b.b0 * x + b.z1
+    b.z1 = b.b1 * x - b.a1 * y + b.z2
+    b.z2 = b.b2 * x - b.a2 * y
+    y
+}

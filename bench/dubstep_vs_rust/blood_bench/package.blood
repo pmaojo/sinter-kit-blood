@@ -1,0 +1,12 @@
+/// Standalone Dubstep Synth + 6 FX benchmark in Blood (for Rust vs. Blood comparison).
+Package {
+    name: "dubstep_bench"
+    entry: "dubstep_bench.main"
+    caps: [.Clock, .Stdio]
+    batches: [
+        Batch {
+            name: "dubstep_bench"
+            include: ["*.blood"]
+        }
+    ]
+}

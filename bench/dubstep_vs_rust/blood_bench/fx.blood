@@ -1,0 +1,154 @@
+namespace dubstep_bench
+
+/// Stereo modulated chorus over a 2048-sample ring buffer.
+pub struct Chorus {
+    pub buf_l: Vec<f64>,
+    pub buf_r: Vec<f64>,
+    pub pos: u64 = 0,
+    pub lfo: f64 = 0.0,
+}
+
+pub fn Chorus.new() -> Chorus {
+    let bl = Vec.with_capacity<f64>(2048u64)
+    let br = Vec.with_capacity<f64>(2048u64)
+    for _ in 0..2048u64 {
+        bl.push(0.0)
+        br.push(0.0)
+    }
+    Chorus { buf_l: move bl, buf_r: move br, pos: 0u64, lfo: 0.0 }
+}
+
+fn read_ring_2048(buf: [f64], pos: u64, delay: f64) -> f64 {
+    let d_int = delay.to_u64()
+    let frac = delay - d_int.to_f64()
+    let i0 = (pos + 2048u64 - (d_int & 2047u64)) & 2047u64
+    let i1 = (i0 + 2047u64) & 2047u64
+    buf[i0] * (1.0 - frac) + buf[i1] * frac
+}
+
+pub fn Chorus.step(mut c: Chorus, in_l: f64, in_r: f64) -> (f64, f64) {
+    let mod_l = 420.0 + 180.0 * std.f64.sin(c.lfo * TAU)
+    let mod_r = 420.0 + 180.0 * std.f64.cos(c.lfo * TAU)
+    c.lfo = c.lfo + 0.7 / SR
+    if c.lfo >= 1.0 { c.lfo = c.lfo - 1.0 }
+
+    let wl = read_ring_2048(c.buf_l.view_of(), c.pos, mod_l)
+    let wr = read_ring_2048(c.buf_r.view_of(), c.pos, mod_r)
+    c.buf_l[c.pos] = in_l
+    c.buf_r[c.pos] = in_r
+    c.pos = (c.pos + 1u64) & 2047u64
+    (in_l * 0.65 + wl * 0.35, in_r * 0.65 + wr * 0.35)
+}
+
+/// Stereo ping-pong delay over 32768-sample ring buffers.
+pub struct PingPongDelay {
+    pub buf_l: Vec<f64>,
+    pub buf_r: Vec<f64>,
+    pub pos: u64 = 0,
+}
+
+pub fn PingPongDelay.new() -> PingPongDelay {
+    let bl = Vec.with_capacity<f64>(32768u64)
+    let br = Vec.with_capacity<f64>(32768u64)
+    for _ in 0..32768u64 {
+        bl.push(0.0)
+        br.push(0.0)
+    }
+    PingPongDelay { buf_l: move bl, buf_r: move br, pos: 0u64 }
+}
+
+pub fn PingPongDelay.step(mut d: PingPongDelay, in_l: f64, in_r: f64) -> (f64, f64) {
+    let il = (d.pos + 32768u64 - 9000u64) & 32767u64
+    let ir = (d.pos + 32768u64 - 13500u64) & 32767u64
+    let wl = d.buf_l[il]
+    let wr = d.buf_r[ir]
+    d.buf_l[d.pos] = in_l + wr * 0.42
+    d.buf_r[d.pos] = in_r + wl * 0.42
+    d.pos = (d.pos + 1u64) & 32767u64
+    (in_l * 0.72 + wl * 0.28, in_r * 0.72 + wr * 0.28)
+}
+
+/// 8-line FDN reverb with 8x8 Hadamard feedback matrix and 1-pole LP damping.
+pub struct FdnReverb {
+    pub lines: Vec<Vec<f64>>,
+    pub lens: Vec<u64>,
+    pub pos: Vec<u64>,
+    pub damp: Vec<f64>,
+}
+
+pub fn FdnReverb.new() -> FdnReverb {
+    let lens: Vec<u64> = [1117u64, 1301u64, 1493u64, 1697u64, 1907u64, 2111u64, 2333u64, 2557u64]
+    let lines = Vec.with_capacity<Vec<f64>>(8u64)
+    let pos = Vec.with_capacity<u64>(8u64)
+    let damp = Vec.with_capacity<f64>(8u64)
+    for i in 0..8u64 {
+        let cap = lens[i]
+        let buf = Vec.with_capacity<f64>(cap)
+        for _ in 0..cap { buf.push(0.0) }
+        lines.push(move buf)
+        pos.push(0u64)
+        damp.push(0.0)
+    }
+    FdnReverb { lines: move lines, lens: move lens, pos: move pos, damp: move damp }
+}
+
+pub fn FdnReverb.step(mut r: FdnReverb, in_l: f64, in_r: f64) -> (f64, f64) {
+    let y0 = r.lines[0][r.pos[0]]
+    let y1 = r.lines[1][r.pos[1]]
+    let y2 = r.lines[2][r.pos[2]]
+    let y3 = r.lines[3][r.pos[3]]
+    let y4 = r.lines[4][r.pos[4]]
+    let y5 = r.lines[5][r.pos[5]]
+    let y6 = r.lines[6][r.pos[6]]
+    let y7 = r.lines[7][r.pos[7]]
+
+    // 8x8 unnormalized Hadamard butterfly (scale = 0.78 / sqrt(8) = 0.27577164)
+    let a0 = y0 + y1
+    let a1 = y0 - y1
+    let a2 = y2 + y3
+    let a3 = y2 - y3
+    let a4 = y4 + y5
+    let a5 = y4 - y5
+    let a6 = y6 + y7
+    let a7 = y6 - y7
+
+    let b0 = a0 + a2
+    let b1 = a1 + a3
+    let b2 = a0 - a2
+    let b3 = a1 - a3
+    let b4 = a4 + a6
+    let b5 = a5 + a7
+    let b6 = a4 - a6
+    let b7 = a5 - a7
+
+    let sc = 0.27577164
+    let f0 = (b0 + b4) * sc + in_l * 0.25
+    let f1 = (b1 + b5) * sc + in_r * 0.25
+    let f2 = (b2 + b6) * sc + in_l * 0.25
+    let f3 = (b3 + b7) * sc + in_r * 0.25
+    let f4 = (b0 - b4) * sc + in_l * 0.25
+    let f5 = (b1 - b5) * sc + in_r * 0.25
+    let f6 = (b2 - b6) * sc + in_l * 0.25
+    let f7 = (b3 - b7) * sc + in_r * 0.25
+
+    // 1-pole damping + write back
+    r.damp[0] = r.damp[0] * 0.35 + f0 * 0.65
+    r.damp[1] = r.damp[1] * 0.35 + f1 * 0.65
+    r.damp[2] = r.damp[2] * 0.35 + f2 * 0.65
+    r.damp[3] = r.damp[3] * 0.35 + f3 * 0.65
+    r.damp[4] = r.damp[4] * 0.35 + f4 * 0.65
+    r.damp[5] = r.damp[5] * 0.35 + f5 * 0.65
+    r.damp[6] = r.damp[6] * 0.35 + f6 * 0.65
+    r.damp[7] = r.damp[7] * 0.35 + f7 * 0.65
+
+    for i in 0..8u64 {
+        let p = r.pos[i]
+        r.lines[i][p] = r.damp[i]
+        let next = p + 1u64
+        r.pos[i] = if next >= r.lens[i] { 0u64 } else { next }
+    }
+
+    let wet_l = (y0 + y2 + y4 + y6) * 0.25
+    let wet_r = (y1 + y3 + y5 + y7) * 0.25
+    (in_l * 0.78 + wet_l * 0.22, in_r * 0.78 + wet_r * 0.22)
+}
