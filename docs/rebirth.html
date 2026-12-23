@@ -444,10 +444,15 @@
     // ---------- 100% Blood WASM Audio Engine (minimal speaker output bridge only) ----------
     let ctx, outNode, analyser;
     let bloodEx = null, bloodReady = false, bloodLoading = null;
-    const VOICE_MAX_LEN = 32768;
-    const BLOCK_LEN = 1024;
+    const VOICE_MAX_LEN = 24576;
+    const BLOCK_LEN = 2048;
     let wVoiceL = 0, wVoiceR = 0, wBlkL = 0, wBlkR = 0;
     const activeVoices = [];
+    const voiceCache = new Map();
+    function cachePut(key, val) {
+      if (voiceCache.size >= 96) voiceCache.delete(voiceCache.keys().next().value);
+      voiceCache.set(key, val);
+    }
     let lastMasterPeak = 0;
     const DRUM_MIDI = { BD: 36, SD: 38, CP: 39, LT: 41, CH: 42, OH: 46, CB: 56 };
     const GLITCH_BIT = {
@@ -599,17 +604,21 @@
       const cfg = state.tb[idx];
       if (!bloodReady || !s.active || !isAudible(cfg)) return;
       const sr = ctx ? ctx.sampleRate : 44100;
-      const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * Math.max(sd * 1.25, cfg.decay * 1.2))));
+      const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * Math.max(sd * 1.15, cfg.decay))));
       const note = Math.max(12, Math.min(108, Math.round(s.note + cfg.tune)));
       const reso = Math.max(0.05, Math.min(0.95, cfg.reso / 18));
+      const key = `303:${idx}:${note}:${s.accent?1:0}:${s.slide?1:0}:${cfg.wave}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.envMod|0}:${cfg.decay.toFixed(2)}:${cfg.level.toFixed(2)}:${len}`;
+      const hit = voiceCache.get(key);
+      if (hit) { pushVoice(hit[0], hit[1]); return; }
       const got = bloodEx.sinter_rebirth_acid303_render(
         note, s.accent ? 1 : 0, s.slide ? 1 : 0, cfg.wave === 'square' ? 1 : 0,
         cfg.cutoff, reso, cfg.envMod, cfg.decay, cfg.level, sr,
         wVoiceL, len, wVoiceR, len
       );
       if (got > 0) {
-        const [l, r] = copyWasmStereo(wVoiceL, wVoiceR, got);
-        pushVoice(l, r);
+        const pair = copyWasmStereo(wVoiceL, wVoiceR, got);
+        cachePut(key, pair);
+        pushVoice(pair[0], pair[1]);
       }
     }
 
@@ -617,19 +626,23 @@
       const cfg = state.dx7;
       if (!bloodReady || !chordStep || !chordStep.on || !isAudible(cfg)) return;
       const sr = ctx ? ctx.sampleRate : 44100;
-      const dur = Math.max(0.18, cfg.decay * 1.4, sd * 2.2);
-      const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * dur)));
+      const dur = Math.max(0.18, cfg.decay * 1.1, sd * 1.8);
+      const len = Math.min(14000, Math.max(2048, Math.round(sr * dur)));
       const mode = DX7_MODE_ID[cfg.mode] ?? 0;
       const algo = DX7_ALGO_ID[cfg.algo] ?? 1;
+      const root = Math.max(24, Math.min(84, Math.round(chordStep.root)));
       const reso = Math.max(0.05, Math.min(0.92, cfg.reso / 16));
+      const key = `dx7:${mode}:${algo}:${root}:${cfg.fmIndex.toFixed(2)}:${cfg.ratio.toFixed(2)}:${cfg.wobbleHz.toFixed(2)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.level.toFixed(2)}:${len}`;
+      const hit = voiceCache.get(key);
+      if (hit) { pushVoice(hit[0], hit[1]); return; }
       const got = bloodEx.sinter_rebirth_dx7_render(
-        mode, algo, Math.max(24, Math.min(84, Math.round(chordStep.root))),
-        cfg.fmIndex, cfg.ratio, cfg.wobbleHz, cfg.cutoff, reso, cfg.level, sr,
-        wVoiceL, len, wVoiceR, len
+        mode, algo, root, cfg.fmIndex, cfg.ratio, cfg.wobbleHz,
+        cfg.cutoff, reso, cfg.level, sr, wVoiceL, len, wVoiceR, len
       );
       if (got > 0) {
-        const [l, r] = copyWasmStereo(wVoiceL, wVoiceR, got);
-        pushVoice(l, r);
+        const pair = copyWasmStereo(wVoiceL, wVoiceR, got);
+        cachePut(key, pair);
+        pushVoice(pair[0], pair[1]);
       }
     }
 
@@ -643,21 +656,25 @@
           if (m && m.kitId === kitId && m.row === 'OH') activeVoices.splice(i, 1);
         }
       }
-      const dur = row === 'BD' ? Math.max(0.18, cfg.kDec) : (row === 'OH' ? 0.34 : (row === 'CH' ? 0.06 : 0.24));
+      const dur = row === 'BD' ? Math.max(0.18, cfg.kDec) : (row === 'OH' ? 0.30 : (row === 'CH' ? 0.055 : 0.22));
       const len = Math.min(VOICE_MAX_LEN, Math.max(1024, Math.round(sr * dur)));
       const midi = DRUM_MIDI[row] ?? 36;
+      const key = `drm:${kitId}:${midi}:${cfg.kDec.toFixed(2)}:${cfg.tone.toFixed(2)}:${cfg.level.toFixed(2)}:${len}`;
+      const hit = voiceCache.get(key);
+      if (hit) { pushVoice(hit[0], hit[1], { kitId, row }); return; }
       const got = bloodEx.sinter_rebirth_drum_render(
         is909 ? 1 : 0, midi, 0.9, cfg.kDec, cfg.tone, cfg.level, sr,
         wVoiceL, len, wVoiceR, len
       );
       if (got > 0) {
-        const [l, r] = copyWasmStereo(wVoiceL, wVoiceR, got);
-        pushVoice(l, r, { kitId, row });
+        const pair = copyWasmStereo(wVoiceL, wVoiceR, got);
+        cachePut(key, pair);
+        pushVoice(pair[0], pair[1], { kitId, row });
       }
     }
 
-    // ---------- Sequencer ----------
-    let timer = null;
+    // ---------- Drift-free Sequencer ----------
+    let timer = null, nextStepAt = 0;
     function tick() {
       if (!state.playing) return;
       ensureAudio();
@@ -693,10 +710,13 @@
         state.bankIdx = state.songChain[state.songPos];
         renderPatternDependent();
       }
-      timer = setTimeout(tick, Math.max(40, (sd + (si % 2 === 0 ? sw : -sw * 0.2)) * 1000));
+      const stepMs = (sd + (si % 2 === 0 ? sw : -sw * 0.2)) * 1000;
+      const tNow = performance.now();
+      nextStepAt = (nextStepAt === 0 || tNow - nextStepAt > 250) ? tNow + stepMs : nextStepAt + stepMs;
+      timer = setTimeout(tick, Math.max(10, nextStepAt - tNow));
     }
-    function start() { if (state.playing) return; ensureAudio(); state.playing = true; document.getElementById('playBtn').textContent = '⏸ PLAYING'; tick(); }
-    function stop() { state.playing = false; clearTimeout(timer); state.step = 0; highlight(-1); document.getElementById('playBtn').textContent = '▶ PLAY'; }
+    function start() { if (state.playing) return; ensureAudio(); state.playing = true; nextStepAt = performance.now(); document.getElementById('playBtn').textContent = '⏸ PLAYING'; tick(); }
+    function stop() { state.playing = false; clearTimeout(timer); nextStepAt = 0; state.step = 0; highlight(-1); document.getElementById('playBtn').textContent = '▶ PLAY'; }
     function highlight(si) {
       document.getElementById('stepLcd').textContent = `${BANKS[state.bankIdx]} · ${String(si < 0 ? 1 : si + 1).padStart(2, '0')}/16`;
       drawLed(document.getElementById('beatLed'), si >= 0 && si % 4 === 0);
@@ -1089,8 +1109,11 @@
     const specCv = document.getElementById('specCanvas');
     const freqBuf = new Uint8Array(128);
     const sc = document.getElementById('scopeCanvas'), vuL = document.getElementById('vuL'), vuR = document.getElementById('vuR'), wb = new Uint8Array(128);
-    let vu = 0, pk = 0;
-    function anim() {
+    let vu = 0, pk = 0, lastAnimMs = 0;
+    function anim(tsMs) {
+      requestAnimationFrame(anim);
+      if (tsMs && tsMs - lastAnimMs < 33) return;
+      lastAnimMs = tsMs || performance.now();
       let rms = 0;
       if (analyser && bloodReady) {
         analyser.getByteTimeDomainData(wb);
@@ -1117,17 +1140,16 @@
         const spN = bloodEx.sinter_ui_spectrum(wBands, 12, specCv.width, specCv.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
         execBloodDraw(specCv, spN);
       }
-      const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.88; pk = tgt > pk ? tgt : Math.max(0, pk - 0.006);
+      const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.84; pk = tgt > pk ? tgt : Math.max(0, pk - 0.012);
       drawNeedleVu(needleVu, vu);
       drawNeedleVu(needleVuR, vu * 0.94 + (state.playing ? 0.03 : 0));
       drawVu(vuL, vu, pk); drawVu(vuR, vu * 0.96, pk * 0.98);
       // Smooth ballistic decay for every unit header VU
-      ['tb0','tb1','dx7','u808','u909','glitch'].forEach((k) => { unitPeaks[k] *= 0.86; });
+      ['tb0','tb1','dx7','u808','u909','glitch'].forEach((k) => { unitPeaks[k] *= 0.80; });
       document.querySelectorAll('canvas.unit-vu').forEach((cv) => {
         const k = cv.dataset.vuKey;
         drawHorizVu(cv, unitPeaks[k] || 0, k === 'gr');
       });
-      requestAnimationFrame(anim);
     }
 
     const ts = document.getElementById('rackTheme');
