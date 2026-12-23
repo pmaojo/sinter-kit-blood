@@ -1,0 +1,104 @@
+namespace sinter_logic
+
+/// Chord voicing quality for the Dub / Dubstep FM chord sequencer.
+@derive(Copy, Eq, std.Json)
+pub enum ChordQuality {
+    Minor,
+    Major,
+    Min7,
+    Maj7,
+    Sus2,
+    Sus4,
+    Dim,
+    Fifth,
+}
+
+/// One step in the Dub / Dubstep chord sequencer.
+@derive(Copy, Eq, std.Json)
+pub struct ChordStep {
+    pub active: bool = true,
+    pub root_midi: u8 = 48,
+    pub quality: ChordQuality = .Min7,
+    pub inversion: u8 = 0,
+    pub wobble_beats: u8 = 1,
+}
+
+/// Returns up to 4 MIDI note numbers for `step`, applying inversion octave lifts.
+pub fn chord_notes(step: ChordStep) -> Vec<u8> {
+    let r = step.root_midi.to_i32()
+    let ivs: Vec<i32> = match step.quality {
+        .Minor => [0, 3, 7],
+        .Major => [0, 4, 7],
+        .Min7 => [0, 3, 7, 10],
+        .Maj7 => [0, 4, 7, 11],
+        .Sus2 => [0, 2, 7],
+        .Sus4 => [0, 5, 7],
+        .Dim => [0, 3, 6],
+        .Fifth => [0, 7, 12],
+    }
+    let out = Vec.with_capacity<u8>(ivs.len())
+    let inv = step.inversion.to_u64()
+    for i in 0..ivs.len() {
+        let lift = if i < inv { 12 } else { 0 }
+        let note = r + ivs[i] + lift
+        let clamped = if note < 12 { 12 } else if note > 120 { 120 } else { note }
+        out.push(clamped.to_u8())
+    }
+    out
+}
+
+/// 8-step polyphonic chord sequencer designed for Dub / Dubstep stabs & DX7 FM pads.
+@derive(std.Json)
+pub struct ChordSequencer {
+    pub steps: Vec<ChordStep>,
+    pub cursor: u64 = 0,
+    pub name: str = "Dub Minor",
+}
+
+/// Factory dark Dubstep chord progression in C minor (Cm7 -> Abmaj7 -> Fm7 -> Gsus4).
+pub fn ChordSequencer.dub_minor() -> ChordSequencer {
+    let steps: Vec<ChordStep> = [
+        ChordStep { active: true,  root_midi: 48u8, quality: .Min7,  inversion: 0u8, wobble_beats: 2u8 },
+        ChordStep { active: false, root_midi: 48u8, quality: .Min7,  inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 44u8, quality: .Maj7,  inversion: 1u8, wobble_beats: 2u8 },
+        ChordStep { active: false, root_midi: 44u8, quality: .Maj7,  inversion: 1u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 41u8, quality: .Min7,  inversion: 0u8, wobble_beats: 2u8 },
+        ChordStep { active: true,  root_midi: 43u8, quality: .Sus4,  inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 43u8, quality: .Minor, inversion: 0u8, wobble_beats: 2u8 },
+        ChordStep { active: false, root_midi: 48u8, quality: .Fifth, inversion: 0u8, wobble_beats: 1u8 },
+    ]
+    ChordSequencer { steps: move steps, cursor: 0u64, name: "Dub Minor" }
+}
+
+/// Factory Dub techno / roots skank minor stabs.
+pub fn ChordSequencer.roots_dub() -> ChordSequencer {
+    let steps: Vec<ChordStep> = [
+        ChordStep { active: false, root_midi: 48u8, quality: .Min7, inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 48u8, quality: .Min7, inversion: 1u8, wobble_beats: 1u8 },
+        ChordStep { active: false, root_midi: 48u8, quality: .Min7, inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 48u8, quality: .Min7, inversion: 1u8, wobble_beats: 1u8 },
+        ChordStep { active: false, root_midi: 46u8, quality: .Maj7, inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 46u8, quality: .Maj7, inversion: 1u8, wobble_beats: 1u8 },
+        ChordStep { active: false, root_midi: 43u8, quality: .Minor, inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: true,  root_midi: 43u8, quality: .Sus2, inversion: 0u8, wobble_beats: 1u8 },
+    ]
+    ChordSequencer { steps: move steps, cursor: 0u64, name: "Roots Skank" }
+}
+
+pub fn ChordSequencer.advance(mut seq: ChordSequencer) -> ChordStep {
+    let len = seq.steps.len()
+    if len == 0u64 {
+        return ChordStep { active: false }
+    }
+    let st = seq.steps[seq.cursor % len]
+    seq.cursor = (seq.cursor + 1u64) % len
+    st
+}
+
+pub fn ChordSequencer.transpose(mut seq: ChordSequencer, semitones: i32) {
+    for i in 0..seq.steps.len() {
+        let next = seq.steps[i].root_midi.to_i32() + semitones
+        let clamped = if next < 24 { 24 } else if next > 84 { 84 } else { next }
+        seq.steps[i].root_midi = clamped.to_u8()
+    }
+}

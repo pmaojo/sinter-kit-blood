@@ -40,6 +40,12 @@
     .tag-909 { background: #e86624; color: #fff; }
     .tag-fx { background: #262a32; color: #f5a623; border: 1px solid #f5a623; }
     .tag-glitch { background: #221630; color: #f472b6; border: 1px solid #f472b6; }
+    .tag-dx7 { background: #102420; color: #2ae0c6; border: 1px solid #2ae0c6; }
+    .chord-grid { display: grid; grid-template-columns: repeat(8, minmax(64px, 1fr)); gap: 5px; flex: 1; min-width: 540px; }
+    .chord-btn { height: 40px; border-radius: 5px; border: 1px solid #284e4a; background: #122024; color: #a8d8d0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-size: 11px; font-weight: 900; padding: 2px; }
+    .chord-btn.on { background: #164440; color: #2ae0c6; border-color: #2ae0c6; }
+    .chord-btn.playhead { outline: 2px solid #fff; outline-offset: -1px; }
+    .chord-sub { font-size: 8px; opacity: 0.78; font-weight: 700; }
     .row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
     button, select {
       font-family: inherit; font-size: 10px; font-weight: 800; letter-spacing: 0.04em;
@@ -134,6 +140,7 @@
           <select id="rackTheme" aria-label="Rack Theme"></select>
           <button id="modePatBtn" class="on">PAT</button>
           <button id="modeSongBtn">SONG</button>
+          <button id="dubPresetBtn" style="border-color:#2ae0c6;color:#2ae0c6;">DUB 140</button>
           <button id="playBtn" class="on">▶ PLAY</button>
           <button id="stopBtn">■ STOP</button>
           <span id="bpmLcd" class="lcd">132.0</span>
@@ -166,6 +173,9 @@
 
     <!-- 2x TB-303 -->
     <div id="synthsBox" style="display:flex;flex-direction:column;gap:10px;"></div>
+
+    <!-- DX7 6-OP FM / CZ / WAVETABLE / WOBBLE CHORD SYNTH -->
+    <section class="unit unit-dark" id="unitDx7"></section>
 
     <!-- TR-808 -->
     <section class="unit unit-dark" id="unit808"></section>
@@ -230,6 +240,7 @@
     const TR808_PAL = { chassis: '#18181a', surface: '#222226', border: '#44444a', text: '#f2eee4', muted: '#a8a49c', accent: '#f47620' };
     const TR909_PAL = { chassis: '#b8b6ae', surface: '#ceccc4', border: '#6c6a62', text: '#1c1c1a', muted: '#54524c', accent: '#e86624' };
     const GLITCH_PAL = { chassis: '#140f1e', surface: '#1e162e', border: '#4e3468', text: '#f5e8ff', muted: '#b89cc8', accent: '#f472b6' };
+    const DX7_PAL = { chassis: '#0e1918', surface: '#142422', border: '#284e4a', text: '#e2f7f4', muted: '#8abdb6', accent: '#2ae0c6' };
 
     let curRackTheme = 'rebirth_classic';
     const RT = () => RACK_THEMES[curRackTheme] || RACK_THEMES.rebirth_classic;
@@ -247,6 +258,7 @@
       setVars(document.getElementById('transportUnit'), dark);
       setVars(document.getElementById('unitFx'), dark);
       setVars(document.getElementById('unitGlitch'), GLITCH_PAL);
+      setVars(document.getElementById('unitDx7'), DX7_PAL);
       setVars(document.getElementById('unit808'), TR808_PAL);
       setVars(document.getElementById('unit909'), TR909_PAL);
       document.querySelectorAll('.unit-303').forEach((el) => setVars(el, { chassis: t.sBg, surface: t.sSurf, border: t.sBord, text: t.sText, muted: t.sMuted, accent: t.sAcc }));
@@ -334,6 +346,32 @@
     }));
 
     const mkSends = (d, p, g, dl, r) => ({ dist: d, pcf: p, glitch: g, delay: dl, reverb: r });
+    const mkDrumVoiceSends = (rows) => Object.fromEntries(rows.map((r) => [
+      r,
+      mkSends(
+        r === 'BD' ? 0.1 : 0.0,
+        0.0,
+        (r === 'SD' || r === 'CP' || r === 'CH' || r === 'OH') ? 0.8 : 0.2,
+        (r === 'SD' || r === 'CP' || r === 'CB') ? 0.35 : 0.0,
+        (r === 'SD' || r === 'CP' || r === 'OH') ? 0.28 : 0.05
+      ),
+    ]));
+    const CHORD_QUALITIES = {
+      min7: [0, 3, 7, 10], maj7: [0, 4, 7, 11], min: [0, 3, 7], maj: [0, 4, 7], sus4: [0, 5, 7], sus2: [0, 2, 7], '5': [0, 7, 12],
+    };
+    const QUAL_KEYS = Object.keys(CHORD_QUALITIES);
+    const DUB_MINOR_CHORDS = [
+      { on: true, root: 48, q: 'min7' }, { on: false, root: 48, q: 'min7' },
+      { on: true, root: 44, q: 'maj7' }, { on: false, root: 44, q: 'maj7' },
+      { on: true, root: 41, q: 'min7' }, { on: true, root: 43, q: 'sus4' },
+      { on: true, root: 43, q: 'min' },  { on: false, root: 48, q: '5' },
+    ];
+    const SKANK_CHORDS = [
+      { on: false, root: 48, q: 'min7' }, { on: true, root: 48, q: 'min7' },
+      { on: false, root: 48, q: 'min7' }, { on: true, root: 48, q: 'min7' },
+      { on: false, root: 46, q: 'maj7' }, { on: true, root: 46, q: 'maj7' },
+      { on: false, root: 43, q: 'min' },  { on: true, root: 43, q: 'sus2' },
+    ];
     const state = {
       playing: false, mode: 'PAT', bankIdx: 0, step: 0, bpm: 132, swing: 12, masterVol: 0.8,
       clipboard: null, songChain: [0, 0, 1, 1, 2, 2, 0, 1], songPos: 0,
@@ -341,14 +379,19 @@
         { tune: 0, wave: 'sawtooth', cutoff: 380, reso: 13, envMod: 3200, decay: 0.22, accent: 0.78, level: 0.48, mute: false, solo: false, lastHz: null, sends: mkSends(0.35, 0.8, 0.6, 0.35, 0.2) },
         { tune: 0, wave: 'square',   cutoff: 620, reso: 9,  envMod: 2600, decay: 0.18, accent: 0.65, level: 0.26, mute: false, solo: false, lastHz: null, sends: mkSends(0.15, 0.3, 0.8, 0.5, 0.3) },
       ],
-      u808: { kDec: 0.46, tone: 0.5, level: 0.66, mute: false, solo: false, sends: mkSends(0, 0, 0.9, 0.1, 0.12) },
-      u909: { kDec: 0.32, tone: 0.62, level: 0.48, mute: false, solo: false, sends: mkSends(0.2, 0, 0.85, 0.18, 0.16) },
+      dx7: {
+        mode: 'dx7', algo: 'dual', fmIndex: 2.2, ratio: 2.0, wobbleHz: 4.6, cutoff: 1600, reso: 6, decay: 0.45, level: 0.28,
+        mute: false, solo: false, sends: mkSends(0.15, 0.25, 0.7, 0.55, 0.42),
+        chords: DUB_MINOR_CHORDS.map((c) => ({ ...c })),
+      },
+      u808: { kDec: 0.46, tone: 0.5, level: 0.66, mute: false, solo: false, sends: mkSends(0, 0, 0.9, 0.1, 0.12), voiceSends: mkDrumVoiceSends(ROWS_808) },
+      u909: { kDec: 0.32, tone: 0.62, level: 0.48, mute: false, solo: false, sends: mkSends(0.2, 0, 0.85, 0.18, 0.16), voiceSends: mkDrumVoiceSends(ROWS_909) },
       glitch: { held: new Set(), div: 0.25, tapeMs: 420, bits: 5, drive: 0.6, modHz: 240, delayFb: 0.62, mix: 0.95 },
       fx: { sat: true, pcf: true, chorus: false, comp: true, delay: true, reverb: true, limiter: true },
       fxDrive: 0.45, pcfMode: 'lowpass', pcfQ: 3.5, delayMix: 0.55, revMix: 0.5,
     };
     const curPat = () => patterns[state.bankIdx];
-    const anySolo = () => state.tb[0].solo || state.tb[1].solo || state.u808.solo || state.u909.solo;
+    const anySolo = () => state.tb[0].solo || state.tb[1].solo || state.dx7.solo || state.u808.solo || state.u909.solo;
     const isAudible = (u) => !u.mute && (!anySolo() || u.solo);
 
     // ---------- Web Audio Per-Instrument Send Bus Graph ----------
@@ -473,36 +516,102 @@
       o.start(time); o.stop(time + Math.max(gate, dec) + 0.04);
     }
 
+    function trigDx7Chord(chordStep, time, sd) {
+      const cfg = state.dx7;
+      if (!chordStep || !chordStep.on || !isAudible(cfg)) return;
+      const ivs = CHORD_QUALITIES[chordStep.q] || CHORD_QUALITIES.min7;
+      const dur = Math.max(0.18, cfg.decay * 1.4, sd * 2.2);
+      const filt = ctx.createBiquadFilter();
+      filt.type = 'lowpass';
+      filt.frequency.setValueAtTime(Math.max(120, cfg.cutoff * 0.45), time);
+      filt.Q.setValueAtTime(cfg.reso, time);
+
+      // Synced wobble LFO on chord filter cutoff (dubstep wobble).
+      const lfo = ctx.createOscillator();
+      const lfoG = ctx.createGain();
+      lfo.frequency.setValueAtTime(cfg.wobbleHz, time);
+      lfoG.gain.setValueAtTime(cfg.cutoff * 0.75, time);
+      lfo.connect(lfoG).connect(filt.frequency);
+      lfo.start(time); lfo.stop(time + dur + 0.08);
+
+      const amp = ctx.createGain();
+      const voiceGain = (cfg.level * 0.42) / Math.max(1, ivs.length);
+      amp.gain.setValueAtTime(0.0001, time);
+      amp.gain.linearRampToValueAtTime(voiceGain, time + 0.008);
+      amp.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+      filt.connect(amp);
+      connectUnitOut(amp, cfg);
+
+      ivs.forEach((semi) => {
+        const hz = mHz(chordStep.root + semi);
+        const car = ctx.createOscillator();
+        const mod = ctx.createOscillator();
+        const modG = ctx.createGain();
+        if (cfg.mode === 'dx7') {
+          car.type = 'sine'; mod.type = 'sine';
+          const mult = cfg.algo === 'bass' ? 0.5 : (cfg.algo === 'add' ? 3.0 : cfg.ratio);
+          mod.frequency.setValueAtTime(hz * mult, time);
+          modG.gain.setValueAtTime(hz * cfg.fmIndex * 0.6, time);
+          modG.gain.exponentialRampToValueAtTime(Math.max(1, hz * 0.08), time + dur * 0.85);
+          mod.connect(modG).connect(car.frequency);
+          mod.start(time); mod.stop(time + dur + 0.06);
+        } else if (cfg.mode === 'cz') {
+          car.type = 'sawtooth'; mod.type = 'triangle';
+          mod.frequency.setValueAtTime(hz * 2, time);
+          modG.gain.setValueAtTime(hz * 0.8, time);
+          mod.connect(modG).connect(car.frequency);
+          mod.start(time); mod.stop(time + dur + 0.06);
+        } else if (cfg.mode === 'wt') {
+          car.type = 'triangle';
+          const h2 = ctx.createOscillator(); h2.type = 'sawtooth';
+          h2.frequency.setValueAtTime(hz * 1.004, time);
+          const h2g = ctx.createGain(); h2g.gain.value = 0.45;
+          h2.connect(h2g).connect(filt);
+          h2.start(time); h2.stop(time + dur + 0.06);
+        } else {
+          // wobble sub
+          car.type = 'sawtooth';
+          const sub = ctx.createOscillator(); sub.type = 'sine';
+          sub.frequency.setValueAtTime(hz * 0.5, time);
+          sub.connect(filt); sub.start(time); sub.stop(time + dur + 0.06);
+        }
+        car.frequency.setValueAtTime(hz, time);
+        car.connect(filt);
+        car.start(time); car.stop(time + dur + 0.06);
+      });
+    }
+
     function trigDrum(is909, row, time, cfg) {
       if (!isAudible(cfg) || cfg.level <= 0.001) return;
       const lvl = cfg.level;
+      const vRoute = { sends: (cfg.voiceSends && cfg.voiceSends[row]) ? cfg.voiceSends[row] : cfg.sends };
       if (row === 'BD') {
         const o = ctx.createOscillator(), g = ctx.createGain();
         const b = is909 ? 54 : 44, sw = is909 ? 215 : 140;
         o.frequency.setValueAtTime(b + sw, time); o.frequency.exponentialRampToValueAtTime(b, time + 0.048);
         g.gain.setValueAtTime(lvl * 0.92, time); g.gain.exponentialRampToValueAtTime(0.001, time + cfg.kDec);
-        o.connect(g); connectUnitOut(g, cfg); o.start(time); o.stop(time + cfg.kDec + 0.04);
+        o.connect(g); connectUnitOut(g, vRoute); o.start(time); o.stop(time + cfg.kDec + 0.04);
       } else if (row === 'SD') {
         const o = ctx.createOscillator(), og = ctx.createGain();
         o.frequency.setValueAtTime(is909 ? 212 : 182, time); o.frequency.exponentialRampToValueAtTime(108, time + 0.06);
         og.gain.setValueAtTime(lvl * 0.35, time); og.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
-        o.connect(og); connectUnitOut(og, cfg); o.start(time); o.stop(time + 0.16);
+        o.connect(og); connectUnitOut(og, vRoute); o.start(time); o.stop(time + 0.16);
         const n = ctx.createBufferSource(); n.buffer = noiseBuf;
         const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 900 + cfg.tone * 1600;
         const ng = ctx.createGain(); ng.gain.setValueAtTime(lvl * (0.24 + cfg.tone * 0.28), time); ng.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
-        n.connect(f).connect(ng); connectUnitOut(ng, cfg); n.start(time); n.stop(time + 0.19);
+        n.connect(f).connect(ng); connectUnitOut(ng, vRoute); n.start(time); n.stop(time + 0.19);
       } else if (row === 'CP') {
         const n = ctx.createBufferSource(); n.buffer = noiseBuf;
         const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 1.4;
         const g = ctx.createGain(); g.gain.setValueAtTime(0.001, time);
         g.gain.linearRampToValueAtTime(lvl * 0.45, time + 0.004); g.gain.linearRampToValueAtTime(lvl * 0.12, time + 0.015);
         g.gain.linearRampToValueAtTime(lvl * 0.4, time + 0.025); g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
-        n.connect(f).connect(g); connectUnitOut(g, cfg); n.start(time); n.stop(time + 0.18);
+        n.connect(f).connect(g); connectUnitOut(g, vRoute); n.start(time); n.stop(time + 0.18);
       } else if (row === 'LT') {
         const o = ctx.createOscillator(), g = ctx.createGain();
         o.frequency.setValueAtTime(140, time); o.frequency.exponentialRampToValueAtTime(86, time + 0.18);
         g.gain.setValueAtTime(lvl * 0.55, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
-        o.connect(g); connectUnitOut(g, cfg); o.start(time); o.stop(time + 0.24);
+        o.connect(g); connectUnitOut(g, vRoute); o.start(time); o.stop(time + 0.24);
       } else if (row === 'CH' || row === 'OH') {
         const prevOh = is909 ? oh909Gain : oh808Gain;
         if (row === 'CH' && prevOh) { try { prevOh.gain.cancelScheduledValues(time); prevOh.gain.setTargetAtTime(0.0001, time, 0.008); } catch {} }
@@ -511,13 +620,13 @@
         const g = ctx.createGain(), dur = row === 'CH' ? 0.042 : 0.28;
         g.gain.setValueAtTime(lvl * 0.24, time); g.gain.exponentialRampToValueAtTime(0.001, time + dur);
         if (row === 'OH') { if (is909) oh909Gain = g; else oh808Gain = g; }
-        n.connect(f).connect(g); connectUnitOut(g, cfg); n.start(time); n.stop(time + dur + 0.02);
+        n.connect(f).connect(g); connectUnitOut(g, vRoute); n.start(time); n.stop(time + dur + 0.02);
       } else if (row === 'CB') {
         [540, 800].forEach((fr) => {
           const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = fr;
           const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 720; f.Q.value = 2.5;
           const g = ctx.createGain(); g.gain.setValueAtTime(lvl * 0.18, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.19);
-          o.connect(f).connect(g); connectUnitOut(g, cfg); o.start(time); o.stop(time + 0.21);
+          o.connect(f).connect(g); connectUnitOut(g, vRoute); o.start(time); o.stop(time + 0.21);
         });
       }
     }
@@ -537,6 +646,7 @@
       else if (glModGain) glModGain.gain.setTargetAtTime(1, now, 0.005);
 
       trig303(0, p.tb1[si], now, sd); trig303(1, p.tb2[si], now, sd);
+      if (si % 2 === 0) trigDx7Chord(state.dx7.chords[Math.floor(si / 2)], now, sd);
       ROWS_808.forEach((r) => { if (p.d808[r][si]) trigDrum(false, r, now, state.u808); });
       ROWS_909.forEach((r) => { if (p.d909[r][si]) trigDrum(true, r, now, state.u909); });
       highlight(si);
@@ -646,15 +756,79 @@
         scroll.appendChild(grid); unit.append(head, deck, scroll); box.appendChild(unit);
       });
     }
+    function renderDx7Unit() {
+      const unit = document.getElementById('unitDx7'); unit.innerHTML = '';
+      const cfg = state.dx7;
+      const head = document.createElement('div'); head.className = 'unit-head';
+      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag tag-dx7">DX7 CHORD FM</span><span>Dubstep / Dub Chord Synthesizer</span></div>`;
+      const act = document.createElement('div'); act.className = 'row';
+
+      const modeSel = document.createElement('select');
+      [['dx7','DX7 6-OP FM'],['cz','CZ PHASE DIST'],['wt','WAVETABLE'],['wobble','WOBBLE SUB']].forEach(([v, lbl]) => {
+        const o = document.createElement('option'); o.value = v; o.textContent = lbl; if (cfg.mode === v) o.selected = true; modeSel.appendChild(o);
+      });
+      modeSel.onchange = (e) => { cfg.mode = e.target.value; };
+
+      const algoSel = document.createElement('select');
+      [['stack','ALG 1 STACK'],['dual','ALG 5 DUAL'],['bass','ALG 16 BASS'],['add','ALG 32 ADD']].forEach(([v, lbl]) => {
+        const o = document.createElement('option'); o.value = v; o.textContent = lbl; if (cfg.algo === v) o.selected = true; algoSel.appendChild(o);
+      });
+      algoSel.onchange = (e) => { cfg.algo = e.target.value; };
+
+      const dubB = document.createElement('button'); dubB.textContent = 'DUB'; dubB.onclick = () => { cfg.chords = DUB_MINOR_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); };
+      const skB = document.createElement('button'); skB.textContent = 'SKANK'; skB.onclick = () => { cfg.chords = SKANK_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); };
+      const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
+      const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
+      act.append(makeSendsBar(cfg), modeSel, algoSel, dubB, skB, mBtn, sBtn);
+      head.appendChild(act);
+
+      const deck = document.createElement('div'); deck.className = 'deck';
+      const knobs = document.createElement('div'); knobs.className = 'knobs';
+      knobs.append(
+        makeKnob({ label: 'RATIO', size: 40, get: () => (cfg.ratio - 0.5) / 5.5, set: (n) => { cfg.ratio = 0.5 + n * 5.5; }, fmt: () => cfg.ratio.toFixed(1), def: 0.27, accent: '#2ae0c6' }),
+        makeKnob({ label: 'FM IDX', size: 40, get: () => cfg.fmIndex / 6, set: (n) => { cfg.fmIndex = n * 6; }, fmt: () => cfg.fmIndex.toFixed(1), def: 0.36, accent: '#2ae0c6' }),
+        makeKnob({ label: 'WOBBLE', size: 40, get: () => (cfg.wobbleHz - 0.5) / 11.5, set: (n) => { cfg.wobbleHz = 0.5 + n * 11.5; }, fmt: () => `${cfg.wobbleHz.toFixed(1)}Hz`, def: 0.36, accent: '#2ae0c6' }),
+        makeKnob({ label: 'CUTOFF', size: 40, get: () => (cfg.cutoff - 120) / 4880, set: (n) => { cfg.cutoff = 120 + n * 4880; }, fmt: () => `${Math.round(cfg.cutoff)}`, def: 0.3, accent: '#2ae0c6' }),
+        makeKnob({ label: 'RESO', size: 40, get: () => cfg.reso / 16, set: (n) => { cfg.reso = n * 16; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.37, accent: '#2ae0c6' }),
+        makeKnob({ label: 'DECAY', size: 40, get: () => (cfg.decay - 0.1) / 1.1, set: (n) => { cfg.decay = 0.1 + n * 1.1; }, fmt: () => `${Math.round(cfg.decay * 1000)}ms`, def: 0.32, accent: '#2ae0c6' }),
+        makeKnob({ label: 'LEVEL', size: 40, get: () => cfg.level / 0.7, set: (n) => { cfg.level = n * 0.7; }, fmt: (n) => `${Math.round(n * 100)}%`, def: 0.4, accent: '#2ae0c6' }),
+      );
+      deck.appendChild(knobs);
+
+      const scroll = document.createElement('div'); scroll.className = 'seq-scroll'; scroll.style.flex = '1';
+      const grid = document.createElement('div'); grid.className = 'chord-grid';
+      cfg.chords.forEach((ch, ci) => {
+        const b = document.createElement('button');
+        b.className = `chord-btn ${ch.on ? 'on' : ''}`;
+        b.dataset.step = String(ci * 2);
+        b.title = 'Click: activar/desactivar · Shift+Click: cambiar acorde';
+        b.innerHTML = `<span>${mName(ch.root)}${ch.q}</span><span class="chord-sub">STEP ${ci + 1}</span>`;
+        b.onclick = (e) => {
+          if (e.shiftKey) {
+            const qi = (QUAL_KEYS.indexOf(ch.q) + 1) % QUAL_KEYS.length;
+            ch.q = QUAL_KEYS[qi];
+            if (qi === 0) ch.root = 36 + ((ch.root - 36 + 2) % 24);
+            b.innerHTML = `<span>${mName(ch.root)}${ch.q}</span><span class="chord-sub">STEP ${ci + 1}</span>`;
+          } else {
+            ch.on = !ch.on;
+            b.classList.toggle('on', ch.on);
+          }
+        };
+        grid.appendChild(b);
+      });
+      scroll.appendChild(grid);
+      deck.appendChild(scroll);
+      unit.append(head, deck);
+    }
     function renderDrumUnit(elId, is909, rows, cfg, data) {
       const unit = document.getElementById(elId); unit.innerHTML = '';
       const head = document.createElement('div'); head.className = 'unit-head';
-      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag ${is909 ? 'tag-909' : 'tag-808'}">${is909 ? 'TR-909' : 'TR-808'}</span><span>Rhythm Composer</span></div>`;
+      head.innerHTML = `<div class="title-grp"><span class="screw"></span><span class="model-tag ${is909 ? 'tag-909' : 'tag-808'}">${is909 ? 'TR-909' : 'TR-808'}</span><span>Rhythm Composer</span><span style="font-size:9px;opacity:0.75;">(Sends por sonido: D/P/G/E/R)</span></div>`;
       const act = document.createElement('div'); act.className = 'row';
       const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
       const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
       const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { rows.forEach((r) => data[r].fill(false)); renderDrumUnit(elId, is909, rows, cfg, data); };
-      act.append(makeSendsBar(cfg), cBtn, mBtn, sBtn); head.appendChild(act);
+      act.append(cBtn, mBtn, sBtn); head.appendChild(act);
 
       const deck = document.createElement('div'); deck.className = 'deck';
       const knobs = document.createElement('div'); knobs.className = 'knobs';
@@ -667,7 +841,26 @@
       const scroll = document.createElement('div'); scroll.className = 'seq-scroll'; scroll.style.flex = '1';
       rows.forEach((r) => {
         const line = document.createElement('div'); line.className = 'drum-row'; line.style.marginBottom = '3px';
+        line.style.gridTemplateColumns = '32px 118px repeat(16, minmax(24px, 1fr))';
         const lbl = document.createElement('span'); lbl.className = 'drum-lbl'; lbl.textContent = r; line.appendChild(lbl);
+
+        // Per-drum-voice FX send pills: D=Dist, P=PCF, G=Glitch, E=Delay, R=Reverb
+        const vs = cfg.voiceSends[r];
+        const sRow = document.createElement('div'); sRow.style.cssText = 'display:flex;gap:2px;align-items:center;';
+        [['dist','D',''], ['pcf','P',''], ['glitch','G','snd-gl'], ['delay','E',''], ['reverb','R','']].forEach(([k, ch, cls]) => {
+          const sb = document.createElement('button');
+          sb.className = `snd ${cls} ${vs[k] > 0.01 ? 'on' : ''}`;
+          sb.textContent = ch;
+          sb.title = `${r} -> ${k.toUpperCase()} (${Math.round(vs[k] * 100)}%) · Click: alternar`;
+          sb.onclick = () => {
+            vs[k] = vs[k] > 0.01 ? 0.0 : 0.8;
+            sb.classList.toggle('on', vs[k] > 0.01);
+            sb.title = `${r} -> ${k.toUpperCase()} (${Math.round(vs[k] * 100)}%)`;
+          };
+          sRow.appendChild(sb);
+        });
+        line.appendChild(sRow);
+
         data[r].forEach((on, si) => {
           const b = document.createElement('button');
           b.className = is909 ? `pad909 ${si % 4 === 0 ? 'beat' : ''} ${on ? 'on' : ''}` : `pad808 q${Math.floor(si / 4)} ${on ? 'on' : ''}`;
@@ -743,6 +936,7 @@
     function renderPatternDependent() {
       document.querySelectorAll('#bankBtns .bank-btn').forEach((b, i) => b.classList.toggle('on', i === state.bankIdx));
       renderSynths();
+      renderDx7Unit();
       renderDrumUnit('unit808', false, ROWS_808, state.u808, curPat().d808);
       renderDrumUnit('unit909', true, ROWS_909, state.u909, curPat().d909);
       renderPcfBars();
@@ -770,6 +964,36 @@
     ts.onchange = (e) => { curRackTheme = e.target.value; renderPatternDependent(); };
     document.getElementById('playBtn').onclick = () => (state.playing ? stop() : start());
     document.getElementById('stopBtn').onclick = stop;
+    document.getElementById('dubPresetBtn').onclick = () => {
+      state.bpm = 140; state.swing = 16;
+      document.getElementById('bpmLcd').textContent = '140.0';
+      const p = curPat();
+      // Half-time dubstep / dub TR-808 groove (heavy kick on 1, cavernous snare/clap on 9)
+      p.d808.BD = [1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0].map(Boolean);
+      p.d808.SD = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0].map(Boolean);
+      p.d808.CP = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,1,0].map(Boolean);
+      p.d808.CH = [1,0,1,0,1,0,1,1,1,0,1,0,1,0,1,0].map(Boolean);
+      p.d808.OH = [0,0,0,0,1,0,0,0,0,0,0,0,1,0,0,0].map(Boolean);
+      p.d808.CB = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean);
+      // Sparse dubby TR-909 percussion
+      p.d909.BD = [1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean);
+      p.d909.SD = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0].map(Boolean);
+      p.d909.CP = [0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0].map(Boolean);
+      p.d909.LT = [0,0,0,0,0,0,1,0,0,0,0,0,0,1,0,0].map(Boolean);
+      p.d909.CH = [0,0,1,0,0,0,1,0,0,0,1,0,0,0,1,0].map(Boolean);
+      p.d909.OH = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1].map(Boolean);
+      // Deep per-sound dub sends: snare & clap soaked in Delay/Reverb, kick dry!
+      state.u808.voiceSends.BD = mkSends(0.15, 0, 0.2, 0, 0);
+      state.u808.voiceSends.SD = mkSends(0.2, 0, 0.9, 0.9, 0.85);
+      state.u808.voiceSends.CP = mkSends(0.1, 0, 0.85, 0.85, 0.8);
+      // DX7 dub minor chord wobble
+      state.dx7.mode = 'dx7'; state.dx7.algo = 'dual'; state.dx7.wobbleHz = 4.67; state.dx7.cutoff = 1900; state.dx7.level = 0.36;
+      state.dx7.chords = DUB_MINOR_CHORDS.map((c) => ({ ...c }));
+      state.fx.delay = true; state.fx.reverb = true; state.delayMix = 0.65; state.revMix = 0.58;
+      state.tb[0].cutoff = 240; state.tb[0].reso = 10; state.tb[0].level = 0.42;
+      syncFx();
+      renderPatternDependent();
+    };
     document.getElementById('modePatBtn').onclick = () => { state.mode = 'PAT'; document.getElementById('modePatBtn').classList.add('on'); document.getElementById('modeSongBtn').classList.remove('on'); renderSongChain(); };
     document.getElementById('modeSongBtn').onclick = () => { state.mode = 'SONG'; document.getElementById('modeSongBtn').classList.add('on'); document.getElementById('modePatBtn').classList.remove('on'); renderSongChain(); };
     document.getElementById('chainAddBtn').onclick = () => { state.songChain.push(state.bankIdx); renderSongChain(); };

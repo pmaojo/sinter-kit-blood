@@ -1,0 +1,141 @@
+namespace sinter_instruments
+
+/// Number of individual GM drum voices with independent FX sends.
+pub const DRUM_VOICE_COUNT: u64 = 11
+
+/// Per-sound level, pan, mute, and continuous FX sends (0.0..1.0) for a single drum voice.
+@derive(Copy, std.Json)
+pub struct DrumVoiceSend {
+    pub level: f32 = 1.0,
+    pub pan: f32 = 0.0,
+    pub mute: bool = false,
+    pub send_dist: f32 = 0.0,
+    pub send_pcf: f32 = 0.0,
+    pub send_glitch: f32 = 0.0,
+    pub send_delay: f32 = 0.0,
+    pub send_reverb: f32 = 0.0,
+}
+
+/// Preallocated stereo send buses filled sample-by-sample by `ClassicDrumMachine`.
+/// Zero heap allocations occur during audio rendering.
+pub struct DrumFxBuses {
+    pub dry_l: Vec<f32>,
+    pub dry_r: Vec<f32>,
+    pub dist_l: Vec<f32>,
+    pub dist_r: Vec<f32>,
+    pub pcf_l: Vec<f32>,
+    pub pcf_r: Vec<f32>,
+    pub glitch_l: Vec<f32>,
+    pub glitch_r: Vec<f32>,
+    pub delay_l: Vec<f32>,
+    pub delay_r: Vec<f32>,
+    pub reverb_l: Vec<f32>,
+    pub reverb_r: Vec<f32>,
+}
+
+pub fn DrumFxBuses.new(max_block: u64) -> DrumFxBuses {
+    let n = if max_block < 64u64 { 64u64 } else { max_block }
+    let dry_l = Vec.with_capacity<f32>(n)
+    let dry_r = Vec.with_capacity<f32>(n)
+    let dist_l = Vec.with_capacity<f32>(n)
+    let dist_r = Vec.with_capacity<f32>(n)
+    let pcf_l = Vec.with_capacity<f32>(n)
+    let pcf_r = Vec.with_capacity<f32>(n)
+    let glitch_l = Vec.with_capacity<f32>(n)
+    let glitch_r = Vec.with_capacity<f32>(n)
+    let delay_l = Vec.with_capacity<f32>(n)
+    let delay_r = Vec.with_capacity<f32>(n)
+    let reverb_l = Vec.with_capacity<f32>(n)
+    let reverb_r = Vec.with_capacity<f32>(n)
+    for _ in 0..n {
+        dry_l.push(0.0); dry_r.push(0.0)
+        dist_l.push(0.0); dist_r.push(0.0)
+        pcf_l.push(0.0); pcf_r.push(0.0)
+        glitch_l.push(0.0); glitch_r.push(0.0)
+        delay_l.push(0.0); delay_r.push(0.0)
+        reverb_l.push(0.0); reverb_r.push(0.0)
+    }
+    DrumFxBuses {
+        dry_l: move dry_l, dry_r: move dry_r,
+        dist_l: move dist_l, dist_r: move dist_r,
+        pcf_l: move pcf_l, pcf_r: move pcf_r,
+        glitch_l: move glitch_l, glitch_r: move glitch_r,
+        delay_l: move delay_l, delay_r: move delay_r,
+        reverb_l: move reverb_l, reverb_r: move reverb_r,
+    }
+}
+
+pub fn DrumFxBuses.clear(mut b: DrumFxBuses, frames: u64) {
+    let n = if frames < b.dry_l.len() { frames } else { b.dry_l.len() }
+    for i in 0..n {
+        b.dry_l[i] = 0.0; b.dry_r[i] = 0.0
+        b.dist_l[i] = 0.0; b.dist_r[i] = 0.0
+        b.pcf_l[i] = 0.0; b.pcf_r[i] = 0.0
+        b.glitch_l[i] = 0.0; b.glitch_r[i] = 0.0
+        b.delay_l[i] = 0.0; b.delay_r[i] = 0.0
+        b.reverb_l[i] = 0.0; b.reverb_r[i] = 0.0
+    }
+}
+
+/// Maps GM drum MIDI notes to their per-voice send index `0..10`.
+pub fn drum_voice_index(note: u8) -> u64 {
+    if note == 36u8 || note == 60u8 { 0u64 } // Kick
+    else if note == 37u8 { 1u64 }            // Rimshot
+    else if note == 38u8 { 2u64 }            // Snare
+    else if note == 39u8 { 3u64 }            // Clap
+    else if note == 41u8 { 4u64 }            // Low Tom
+    else if note == 42u8 { 5u64 }            // Closed Hat
+    else if note == 45u8 { 6u64 }            // Mid Tom
+    else if note == 46u8 { 7u64 }            // Open Hat
+    else if note == 48u8 { 8u64 }            // Hi Tom
+    else if note == 49u8 { 9u64 }            // Crash
+    else if note == 56u8 { 10u64 }           // Cowbell
+    else { 0u64 }
+}
+
+/// Builds the default 11-voice send table for TR-808 / TR-909 kits.
+pub fn default_drum_voice_sends() -> Vec<DrumVoiceSend> {
+    let out = Vec.with_capacity<DrumVoiceSend>(DRUM_VOICE_COUNT)
+    for i in 0..DRUM_VOICE_COUNT {
+        let pan: f32 = if i == 5u64 || i == 7u64 { 0.18 } else if i == 9u64 { -0.22 } else { 0.0 }
+        let dly: f32 = if i == 2u64 || i == 3u64 { 0.35 } else if i == 10u64 { 0.25 } else { 0.0 }
+        let rev: f32 = if i == 2u64 || i == 3u64 || i == 9u64 { 0.28 } else { 0.06 }
+        let gl: f32 = if i == 2u64 || i == 3u64 || i == 5u64 || i == 7u64 { 0.75 } else { 0.2 }
+        out.push(DrumVoiceSend {
+            level: 1.0,
+            pan: pan,
+            mute: false,
+            send_dist: 0.0,
+            send_pcf: 0.0,
+            send_glitch: gl,
+            send_delay: dly,
+            send_reverb: rev,
+        })
+    }
+    out
+}
+
+/// Accumulates one drum voice stereo frame into all 6 FX buses using its `DrumVoiceSend`.
+pub fn route_drum_sample(
+    mut buses: DrumFxBuses,
+    frame: u64,
+    in_l: f32,
+    in_r: f32,
+    send: DrumVoiceSend,
+) {
+    if send.mute || frame >= buses.dry_l.len() { return }
+    let sl = in_l * send.level
+    let sr = in_r * send.level
+    buses.dry_l[frame] = buses.dry_l[frame] + sl
+    buses.dry_r[frame] = buses.dry_r[frame] + sr
+    buses.dist_l[frame] = buses.dist_l[frame] + sl * audio.clamp_f32(send.send_dist, 0.0, 1.0)
+    buses.dist_r[frame] = buses.dist_r[frame] + sr * audio.clamp_f32(send.send_dist, 0.0, 1.0)
+    buses.pcf_l[frame] = buses.pcf_l[frame] + sl * audio.clamp_f32(send.send_pcf, 0.0, 1.0)
+    buses.pcf_r[frame] = buses.pcf_r[frame] + sr * audio.clamp_f32(send.send_pcf, 0.0, 1.0)
+    buses.glitch_l[frame] = buses.glitch_l[frame] + sl * audio.clamp_f32(send.send_glitch, 0.0, 1.0)
+    buses.glitch_r[frame] = buses.glitch_r[frame] + sr * audio.clamp_f32(send.send_glitch, 0.0, 1.0)
+    buses.delay_l[frame] = buses.delay_l[frame] + sl * audio.clamp_f32(send.send_delay, 0.0, 1.0)
+    buses.delay_r[frame] = buses.delay_r[frame] + sr * audio.clamp_f32(send.send_delay, 0.0, 1.0)
+    buses.reverb_l[frame] = buses.reverb_l[frame] + sl * audio.clamp_f32(send.send_reverb, 0.0, 1.0)
+    buses.reverb_r[frame] = buses.reverb_r[frame] + sr * audio.clamp_f32(send.send_reverb, 0.0, 1.0)
+}

@@ -1,0 +1,197 @@
+namespace sinter_instruments
+
+/// Multi-engine synthesis mode for the Dubstep/Dub chord synthesizer.
+@derive(Copy, Eq, std.Json)
+pub enum MultiSynthMode {
+    Dx7Fm,
+    CzPhaseDist,
+    Wavetable,
+    WobbleSub,
+}
+
+/// Subset of classic Yamaha DX7 6-operator routing algorithms.
+@derive(Copy, Eq, std.Json)
+pub enum Dx7Algorithm {
+    Algo1Stack,
+    Algo5DualPair,
+    Algo16Bass,
+    Algo32Additive,
+}
+
+/// Polyphonic DX7 6-operator FM + CZ Phase Distortion + Wavetable + Wobble Sub engine.
+/// Zero heap allocations during `process_block`.
+pub struct Dx7ChordSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub filts: Vec<audio.LadderFilter>,
+    pub mode: MultiSynthMode = .Dx7Fm,
+    pub algo: Dx7Algorithm = .Algo5DualPair,
+    pub fm_index: f32 = 2.2,
+    pub ratio: f32 = 2.0,
+    pub feedback: f32 = 0.25,
+    pub wt_morph: f32 = 0.5,
+    pub wobble_hz: f32 = 4.66,
+    pub wobble_phase: f32 = 0.0,
+    pub cutoff: f32 = 1600.0,
+    pub reso: f32 = 0.55,
+    pub decay_s: f32 = 0.45,
+    pub level: f32 = 0.36,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn Dx7ChordSynth.new(max_voices: u64, sr: f32) -> Dx7ChordSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let sample_rate = if sr > 1.0 { sr } else { 48000.0 }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    let filts = Vec.with_capacity<audio.LadderFilter>(cap)
+    for _ in 0..cap {
+        envs.push(sinter_synth.Envelope.new())
+        filts.push(audio.LadderFilter.new_at_sr(1600.0, 0.55, 1.4, sample_rate))
+    }
+    Dx7ChordSynth {
+        vm: sinter_synth.VoiceManager.new(cap),
+        envs: move envs,
+        filts: move filts,
+        sr: sample_rate,
+    }
+}
+
+fn cz_phase_dist(p: f32, amount: f32) -> f32 {
+    let d = audio.clamp_f32(amount, 0.0, 0.92)
+    let knee = 0.5 * (1.0 - d)
+    let k = if knee < 0.03 { 0.03 } else { knee }
+    let warped = if p < k {
+        0.5 * (p / k)
+    } else {
+        0.5 + 0.5 * ((p - k) / (1.0 - k))
+    }
+    audio.fast_sin01(warped)
+}
+
+fn wavetable_morph(p: f32, morph: f32) -> f32 {
+    let m = audio.clamp_f32(morph, 0.0, 1.0)
+    let sine = audio.fast_sin01(p)
+    let tri = 4.0 * (if p < 0.5 { p } else { 1.0 - p }) - 1.0
+    let saw = 2.0 * p - 1.0
+    let sqr: f32 = if p < 0.5 { 0.9 } else { -0.9 }
+    if m < 0.33 {
+        let t = m / 0.33
+        sine * (1.0 - t) + tri * t
+    } else if m < 0.66 {
+        let t = (m - 0.33) / 0.33
+        tri * (1.0 - t) + saw * t
+    } else {
+        let t = (m - 0.66) / 0.34
+        saw * (1.0 - t) + sqr * t
+    }
+}
+
+fn dx7_6op_sample(p: f32, ratio: f32, idx: f32, fb: f32, algo: Dx7Algorithm, amp: f32) -> f32 {
+    let mod_amt = idx * 0.25 * amp
+    let op6 = audio.fast_sin01(p * (ratio * 3.0) + fb * audio.fast_sin01(p * ratio * 3.0))
+    let op5 = audio.fast_sin01(p * (ratio * 2.0) + op6 * mod_amt)
+    let op4 = audio.fast_sin01(p * ratio + op5 * mod_amt)
+    let op3 = audio.fast_sin01(p * (ratio * 1.5) + fb * 0.2)
+    let op2 = audio.fast_sin01(p * ratio + op3 * mod_amt)
+    match algo {
+        .Algo1Stack => audio.fast_sin01(p + op2 * mod_amt + op4 * mod_amt * 0.5),
+        .Algo5DualPair => {
+            let c1 = audio.fast_sin01(p + op2 * mod_amt)
+            let c2 = audio.fast_sin01(p * 1.002 + op4 * mod_amt)
+            let c3 = audio.fast_sin01(p * 2.0 + op6 * mod_amt * 0.6)
+            (c1 + c2 + c3 * 0.5) * 0.4
+        }
+        .Algo16Bass => {
+            let mod_sum = (op2 + op4 * 0.7 + op6 * 0.5) * mod_amt
+            audio.fast_sin01(p + mod_sum)
+        }
+        .Algo32Additive => {
+            let s1 = audio.fast_sin01(p)
+            let s2 = audio.fast_sin01(p * ratio) * 0.5
+            let s3 = audio.fast_sin01(p * ratio * 1.5) * 0.35
+            let s4 = audio.fast_sin01(p * ratio * 2.0) * 0.25
+            let s5 = audio.fast_sin01(p * ratio * 3.0) * 0.18
+            (s1 + s2 + s3 + s4 + s5) * 0.44
+        }
+    }
+}
+
+impl sinter_synth.SynthEngine for Dx7ChordSynth {
+    fn prepare(mut e: Dx7ChordSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.reset()
+    }
+    fn handle_event(mut e: Dx7ChordSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let s = e.vm.allocate(note, velocity, 0)
+                if s < e.envs.len() { e.envs[s].trigger() }
+            }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() {
+                    if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release() }
+                }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: Dx7ChordSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ep = sinter_synth.EnvelopeParams { attack_s: 0.004, hold_s: 0.0, decay_s: e.decay_s, sustain: 0.55, release_s: 0.24 }
+
+        for s in 0..n {
+            let lfo = 0.5 + 0.5 * audio.fast_sin01(e.wobble_phase)
+            e.wobble_phase = audio.wrap01(e.wobble_phase + e.wobble_hz / sr)
+            let wob_cut = audio.clamp_f32(140.0 + e.cutoff * (0.25 + 0.95 * lfo), 80.0, 14000.0)
+            let mix_l: f32 = 0.0
+            let mix_r: f32 = 0.0
+
+            for v in 0..e.vm.voices.len() {
+                if !e.vm.voices[v].is_sounding() || v >= e.envs.len() { continue }
+                let amp = e.envs[v].next_sample(ep, sr)
+                if !e.envs[v].is_active() { e.vm.free_slot(v); continue }
+
+                let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note)
+                let p = e.vm.voices[v].phase.to_f32()
+                let raw: f32 = match e.mode {
+                    .Dx7Fm => dx7_6op_sample(p, e.ratio, e.fm_index, e.feedback, e.algo, amp),
+                    .CzPhaseDist => cz_phase_dist(p, e.fm_index * 0.22 * amp + 0.1),
+                    .Wavetable => wavetable_morph(p, e.wt_morph),
+                    .WobbleSub => audio.tanh7((audio.fast_sin01(p * 0.5) * 0.7 + wavetable_morph(p, e.wt_morph) * 0.5) * 1.8),
+                }
+                e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+
+                e.filts[v].set_params_at_sr(wob_cut, e.reso, 1.4, sr)
+                let filtered = audio.tanh7(e.filts[v].step(raw * 0.65) * 1.35)
+                let sig = filtered * amp * e.vm.voices[v].velocity * 0.35
+                let pan = if (v & 1u64) == 0u64 { -0.14 } else { 0.14 }
+                mix_l = mix_l + sig * (1.0 - pan)
+                mix_r = mix_r + sig * (1.0 + pan)
+            }
+            out_l[s] = out_l[s] + mix_l * e.level
+            out_r[s] = out_r[s] + mix_r * e.level
+        }
+    }
+    fn reset(mut e: Dx7ChordSynth) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() { e.envs[i].reset() }
+        for i in 0..e.filts.len() { e.filts[i] = audio.LadderFilter.new_at_sr(e.cutoff, e.reso, 1.4, e.sr) }
+        e.wobble_phase = 0.0
+    }
+    fn active_voices(e: Dx7ChordSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: Dx7ChordSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.cutoff = audio.clamp_f32(value, 80.0, 12000.0) }
+        else if id.raw == 2u32 { e.reso = audio.clamp_f32(value, 0.0, 0.94) }
+        else if id.raw == 3u32 { e.fm_index = audio.clamp_f32(value, 0.0, 8.0) }
+        else if id.raw == 4u32 { e.ratio = audio.clamp_f32(value, 0.5, 8.0) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+        else if id.raw == 6u32 { e.wt_morph = audio.clamp_f32(value, 0.0, 1.0) }
+        else if id.raw == 7u32 { e.wobble_hz = audio.clamp_f32(value, 0.25, 24.0) }
+    }
+    fn name(_e: Dx7ChordSynth) -> str { "Dx7ChordSynth" }
+}

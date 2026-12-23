@@ -14,6 +14,7 @@ pub struct ClassicDrumMachine {
     pub vm: sinter_synth.VoiceManager,
     pub envs: Vec<sinter_synth.Envelope>,
     pub penvs: Vec<sinter_synth.Envelope>,
+    pub voice_sends: Vec<DrumVoiceSend>,
     pub mode: DrumKitMode = .Tr808,
     pub kick_decay: f32 = 0.42,
     pub tone: f32 = 0.5,
@@ -31,8 +32,17 @@ pub fn ClassicDrumMachine.new(mode: DrumKitMode, sr: f32) -> ClassicDrumMachine 
         vm: sinter_synth.VoiceManager.new(cap),
         envs: move envs,
         penvs: move penvs,
+        voice_sends: default_drum_voice_sends(),
         mode: mode,
         sr: if sr > 1.0 { sr } else { 48000.0 },
+    }
+}
+
+/// Updates the independent FX send profile for a single GM drum note.
+pub fn ClassicDrumMachine.set_voice_send(mut e: ClassicDrumMachine, note: u8, send: DrumVoiceSend) {
+    let idx = drum_voice_index(note)
+    if idx < e.voice_sends.len() {
+        e.voice_sends[idx] = send
     }
 }
 

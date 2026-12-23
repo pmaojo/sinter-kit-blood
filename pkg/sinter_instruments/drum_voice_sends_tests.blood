@@ -1,0 +1,24 @@
+namespace sinter_instruments
+
+@test
+fn drum_per_voice_sends_isolate_snare_from_kick() {
+    let buses = DrumFxBuses.new(64u64)
+    let kick_send = DrumVoiceSend { level: 1.0, send_delay: 0.0, send_glitch: 0.0 }
+    let snare_send = DrumVoiceSend { level: 1.0, send_delay: 0.8, send_glitch: 1.0 }
+
+    buses.clear(64u64)
+    // Route kick only into dry bus.
+    route_drum_sample(mut buses, 0u64, 0.5, 0.5, kick_send)
+    assert(buses.dry_l[0] == 0.5)
+    assert(buses.delay_l[0] == 0.0)
+    assert(buses.glitch_l[0] == 0.0)
+
+    // Route snare into dry, delay, and glitch buses independently.
+    route_drum_sample(mut buses, 0u64, 0.5, 0.5, snare_send)
+    assert(buses.dry_l[0] == 1.0)
+    assert(buses.delay_l[0] > 0.39 && buses.delay_l[0] < 0.41)
+    assert(buses.glitch_l[0] == 0.5)
+    assert(drum_voice_index(36u8) == 0u64)
+    assert(drum_voice_index(38u8) == 2u64)
+    assert(drum_voice_index(56u8) == 10u64)
+}
