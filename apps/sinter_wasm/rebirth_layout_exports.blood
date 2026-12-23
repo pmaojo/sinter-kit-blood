@@ -49,7 +49,8 @@ pub fn sinter_ui_xy_pad(
     c.to_u32()
 }
 
-/// Hardware vertical fader encoded in Blood WASM.
+/// Hardware vertical fader ported from `Sinter-kit` `draw_mixer_fader.rs`:
+/// dB scale ticks, recessed slot, drop shadow, concave metallic cap & colored center stripe.
 @export("sinter_ui_fader")
 pub fn sinter_ui_fader(
     norm: f32,
@@ -63,16 +64,25 @@ pub fn sinter_ui_fader(
 ) -> u32 {
     let t = clamp01(norm)
     let cx = w * 0.5
-    let top_y: f32 = 8.0
-    let bot_y = h - 8.0
+    let top_y: f32 = 7.0
+    let bot_y = h - 7.0
     let ty = bot_y - t * (bot_y - top_y)
     let c: u64 = 0u64
-    // Recessed slot + active fill
-    c = push_cmd(mut cmds, mut cols, c, 6.0, cx, top_y, cx, bot_y, 5.0, 0.0, track_rgba)
-    c = push_cmd(mut cmds, mut cols, c, 6.0, cx, bot_y, cx, ty, 3.0, 0.0, accent_rgba)
-    // Cap body + center line
-    c = push_cmd(mut cmds, mut cols, c, 1.0, cx - 12.0, ty - 6.0, 24.0, 12.0, 2.0, 0.0, cap_rgba)
-    c = push_cmd(mut cmds, mut cols, c, 2.0, cx - 12.0, ty - 6.0, 24.0, 12.0, 2.0, 1.2, 0xFFFFFF44u32)
-    c = push_cmd(mut cmds, mut cols, c, 6.0, cx - 9.0, ty, cx + 9.0, ty, 1.8, 0.0, 0xF8FAFCFFu32)
+    // Silkscreen tick marks on both sides of slot
+    for i in 0..5u64 {
+        let frac = i.to_f32() / 4.0
+        let y = bot_y - frac * (bot_y - top_y)
+        c = push_cmd(mut cmds, mut cols, c, 6.0, cx - 11.0, y, cx - 5.0, y, 1.0, 0.0, 0xFFFFFF55u32)
+        c = push_cmd(mut cmds, mut cols, c, 6.0, cx + 5.0, y, cx + 11.0, y, 1.0, 0.0, 0xFFFFFF55u32)
+    }
+    // Recessed dark slot + active fill
+    c = push_cmd(mut cmds, mut cols, c, 1.0, cx - 2.4, top_y, 4.8, bot_y - top_y, 2.0, 0.0, 0x0C0B0DFFu32)
+    c = push_cmd(mut cmds, mut cols, c, 2.0, cx - 2.4, top_y, 4.8, bot_y - top_y, 2.0, 0.8, track_rgba)
+    // Drop shadow + concave metallic cap
+    c = push_cmd(mut cmds, mut cols, c, 1.0, cx - 10.5, ty - 4.0, 21.0, 12.0, 2.5, 0.0, 0x00000080u32)
+    c = push_cmd(mut cmds, mut cols, c, 1.0, cx - 10.5, ty - 6.0, 21.0, 12.0, 2.5, 0.0, cap_rgba)
+    c = push_cmd(mut cmds, mut cols, c, 2.0, cx - 10.5, ty - 6.0, 21.0, 12.0, 2.5, 1.0, 0x28282CFFu32)
+    // Colored channel center indicator stripe
+    c = push_cmd(mut cmds, mut cols, c, 6.0, cx - 8.5, ty, cx + 8.5, ty, 2.4, 0.0, accent_rgba)
     c.to_u32()
 }

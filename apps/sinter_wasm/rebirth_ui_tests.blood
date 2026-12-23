@@ -5,7 +5,7 @@ test "ui draw-command exporters produce expected counts" {
     let cols: [u32; 72] = [0u32; 72]
 
     let k = sinter_ui_knob(0.5, 42.0, 0xE63B2EFFu32, 0x262930FFu32, 0x16191FFFu32, 0xF8F9FAFFu32, mut cmds, mut cols)
-    assert k == 6u32
+    assert k == 17u32
 
     let av = sinter_ui_analog_vu(0.7, 70.0, 44.0, mut cmds, mut cols)
     assert av == 14u32

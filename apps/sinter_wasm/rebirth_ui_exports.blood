@@ -42,7 +42,8 @@ fn push_cmd(
     idx + 1u64
 }
 
-/// Hardware rotary knob matching `sinter_ui`'s 270-degree arc, directional shadow, cap & needle.
+/// Hardware rotary knob ported from `Sinter-kit` `draw_knob.rs`:
+/// 11-tick radial ring, contact shadow, skirted metallic body, top-left specular sheen & pointer.
 @export("sinter_ui_knob")
 pub fn sinter_ui_knob(
     norm: f32,
@@ -57,31 +58,39 @@ pub fn sinter_ui_knob(
     let t = clamp01(norm)
     let cx = size * 0.5
     let cy = size * 0.5
-    let track_r = size * 0.41
-    let cap_r = size * 0.30
+    let tick_in = size * 0.37
+    let tick_out = size * 0.455
+    let skirt_r = size * 0.335
+    let cap_r = size * 0.255
     let start: f32 = 2.3561945
     let sweep: f32 = 4.7123890
-    let end = start + sweep
     let cur = start + t * sweep
 
     let c: u64 = 0u64
-    // Background 270° track arc
-    c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, track_r, start, end, 3.0, track_rgba)
-    // Active value arc
-    if t > 0.008 {
-        c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, track_r, start, cur, 3.2, accent_rgba)
+    // 11-tick radial scale ring (Sinter-kit tick_ring)
+    for i in 0..11u64 {
+        let f = i.to_f32() / 10.0
+        let ang = start + f * sweep
+        let lit = f <= t + 0.02
+        let tc = if lit { accent_rgba } else { track_rgba }
+        let lw = if (i % 5u64) == 0u64 { 1.6 } else { 1.0 }
+        let r_out = if (i % 5u64) == 0u64 { tick_out } else { tick_out - 0.8 }
+        c = push_cmd(mut cmds, mut cols, c, 6.0, cx + std.f32.cos(ang) * tick_in, cy + std.f32.sin(ang) * tick_in, cx + std.f32.cos(ang) * r_out, cy + std.f32.sin(ang) * r_out, lw, 0.0, tc)
     }
-    // Single light-direction (top-left) cast shadow
-    c = push_cmd(mut cmds, mut cols, c, 3.0, cx + 1.5, cy + 2.2, cap_r, 0.0, 0.0, 0.0, 0x00000080u32)
-    // Knob cap body + rim highlight
+    // Single light-direction (top-left) contact shadow
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx + 1.4, cy + 2.4, skirt_r, 0.0, 0.0, 0.0, 0x00000078u32)
+    // Outer skirted bevel + inner cap
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, skirt_r, 0.0, 0.0, 0.0, 0x1A1B1FFFu32)
+    c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, skirt_r, 1.0, 0.0, 0.0, 0xFFFFFF22u32)
     c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, cap_r, 0.0, 0.0, 0.0, cap_rgba)
-    c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, cap_r, 1.4, 0.0, 0.0, 0xFFFFFF38u32)
-    // Pointer line
-    let px0 = cx + std.f32.cos(cur) * (cap_r * 0.22)
-    let py0 = cy + std.f32.sin(cur) * (cap_r * 0.22)
-    let px1 = cx + std.f32.cos(cur) * (cap_r * 0.86)
-    let py1 = cy + std.f32.sin(cur) * (cap_r * 0.86)
-    c = push_cmd(mut cmds, mut cols, c, 6.0, px0, py0, px1, py1, 2.2, 0.0, text_rgba)
+    // Contained top-left specular sheen arc (Sinter-kit sheen)
+    c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, cap_r * 0.82, 3.25, 4.65, 1.4, 0xFFFFFF44u32)
+    // Machined high-contrast pointer line
+    let px0 = cx + std.f32.cos(cur) * (cap_r * 0.20)
+    let py0 = cy + std.f32.sin(cur) * (cap_r * 0.20)
+    let px1 = cx + std.f32.cos(cur) * (skirt_r * 0.90)
+    let py1 = cy + std.f32.sin(cur) * (skirt_r * 0.90)
+    c = push_cmd(mut cmds, mut cols, c, 6.0, px0, py0, px1, py1, 2.1, 0.0, text_rgba)
     c.to_u32()
 }
 
