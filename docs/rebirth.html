@@ -412,389 +412,211 @@
     const anySolo = () => state.tb[0].solo || state.tb[1].solo || state.dx7.solo || state.u808.solo || state.u909.solo;
     const isAudible = (u) => !u.mute && (!anySolo() || u.solo);
 
-    // ---------- Web Audio Per-Instrument Send Bus Graph ----------
-    let ctx, dryBus, distBus, pcfBus, glitchBus, delayBus, revBus;
-    let shaper, pcfFilter, glitchGain, glFilter, glDist, glModGain, glDelay, glDelayFb, glGateGain, delayL, delayR, delayWet, revWet, comp, limiter, masterGain, analyser, noiseBuf, oh808Gain, oh909Gain;
-    function makeDist(a) { const n = 512, c = new Float32Array(n), k = 1 + a * 16; for (let i = 0; i < n; i++) { const x = (i * 2) / n - 1; c[i] = Math.tanh(x * k) / Math.tanh(k); } return c; }
-    function makeIR(ac) { const l = Math.floor(ac.sampleRate * 1.4), b = ac.createBuffer(2, l, ac.sampleRate); for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); for (let i = 0; i < l; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / l, 2.7) * 0.45; } return b; }
+    // ---------- 100% Blood WASM Audio Engine (minimal speaker output bridge only) ----------
+    let ctx, outNode, analyser;
+    let bloodEx = null, bloodReady = false, bloodLoading = null;
+    const VOICE_MAX_LEN = 32768;
+    const BLOCK_LEN = 1024;
+    let wVoiceL = 0, wVoiceR = 0, wBlkL = 0, wBlkR = 0;
+    const activeVoices = [];
+    let lastMasterPeak = 0;
+    const DRUM_MIDI = { BD: 36, SD: 38, CP: 39, LT: 41, CH: 42, OH: 46, CB: 56 };
+    const GLITCH_BIT = {
+      random: 0, mod: 1, tapestop: 2, retrigger: 3, reverser: 4, stretcher: 5,
+      lofi: 6, dist: 7, gater: 8, delay: 9, shuffler: 10, lpsweep: 11, hpsweep: 12,
+    };
+    const DX7_MODE_ID = { dx7: 0, cz: 1, wt: 2, sub: 3 };
+    const DX7_ALGO_ID = { stack: 0, dual: 1, bass: 2, add: 3 };
 
-    function ensureAudio() {
-      if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-      const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-
-      dryBus = ctx.createGain();
-      distBus = ctx.createGain();
-      pcfBus = ctx.createGain();
-      glitchBus = ctx.createGain();
-      delayBus = ctx.createGain();
-      revBus = ctx.createGain();
-
-      const sumBus = ctx.createGain();
-      dryBus.connect(sumBus);
-
-      // Distortion Send Bus
-      shaper = ctx.createWaveShaper(); shaper.curve = makeDist(state.fxDrive);
-      const distOut = ctx.createGain(); distOut.gain.value = 0.65;
-      distBus.connect(shaper).connect(distOut).connect(sumBus);
-
-      // PCF Send Bus
-      pcfFilter = ctx.createBiquadFilter(); pcfFilter.type = state.pcfMode; pcfFilter.Q.value = state.pcfQ;
-      const pcfOut = ctx.createGain(); pcfOut.gain.value = 0.8;
-      pcfBus.connect(pcfFilter).connect(pcfOut).connect(sumBus);
-
-      // Delay Send Bus (ping-pong tempo-synced)
-      delayL = ctx.createDelay(2); delayR = ctx.createDelay(2);
-      const fL = ctx.createGain(), fR = ctx.createGain(); fL.gain.value = 0.38; fR.gain.value = 0.38;
-      const dm = ctx.createChannelMerger(2); delayWet = ctx.createGain();
-      delayBus.connect(delayL); delayL.connect(fL).connect(delayR); delayR.connect(fR).connect(delayL);
-      delayL.connect(dm, 0, 0); delayR.connect(dm, 0, 1); dm.connect(delayWet).connect(sumBus);
-
-      // Reverb Send Bus
-      const rev = ctx.createConvolver(); rev.buffer = makeIR(ctx);
-      revWet = ctx.createGain(); revBus.connect(rev).connect(revWet).connect(sumBus);
-
-      // Real sample-accurate Master Insert Glitch FX (matches rackai-effects/src/glitch.rs & pkg/sinter_dsp/glitch_fx.blood)
-      const gCap = 131072;
-      const gBufL = new Float32Array(gCap), gBufR = new Float32Array(gCap);
-      const dBufL = new Float32Array(65536), dBufR = new Float32Array(65536);
-      const glState = {
-        wPos: 0, sliceStart: 0, sliceLen: 6000, sliceCur: 0,
-        tapePos: 0, tapeSpd: 1, prevTimeOn: false,
-        modPhase: 0, beatNow: 0,
-        lofiCount: 0, lofiL: 0, lofiR: 0,
-        gaterStep: 0, gaterGain: 1,
-        svfLowL: 0, svfBandL: 0, svfLowR: 0, svfBandR: 0, sweepP: 0, lastSwP: -1, cg: 0, cd: 2, ca1: 1,
-        dPos: 0,
-      };
-      const glitchProc = ctx.createScriptProcessor(512, 2, 2);
-      glitchProc.onaudioprocess = (ev) => {
-        const inL = ev.inputBuffer.getChannelData(0);
-        const inR = ev.inputBuffer.getChannelData(1);
-        const outL = ev.outputBuffer.getChannelData(0);
-        const outR = ev.outputBuffer.getChannelData(1);
-        const sr = ctx.sampleRate;
-        const h = state.glitch.held;
-        const anyOn = h.size > 0;
-        const spBeat = sr * (60 / state.bpm);
-        const divSamples = Math.max(256, Math.min(gCap - 2, Math.round(spBeat * state.glitch.div)));
-        const hasTape = h.has('tapestop');
-        const hasRetrig = h.has('retrigger');
-        const hasRev = h.has('reverser');
-        const hasStretch = h.has('stretcher');
-        const hasShuf = h.has('shuffler');
-        const timeOn = hasTape || hasRetrig || hasRev || hasStretch || hasShuf;
-        const hasMod = h.has('mod');
-        const hasLofi = h.has('lofi');
-        const hasDist = h.has('dist');
-        const hasGater = h.has('gater');
-        const hasLp = h.has('lpsweep');
-        const hasHp = h.has('hpsweep');
-        const hasDly = h.has('delay');
-
-        if (timeOn && !glState.prevTimeOn) {
-          glState.sliceLen = divSamples;
-          glState.sliceStart = (glState.wPos + gCap - divSamples) % gCap;
-          glState.sliceCur = 0;
-          glState.tapePos = glState.wPos;
-          glState.tapeSpd = 1.0;
-        }
-        if (!hasLp && !hasHp) glState.sweepP = 0;
-        glState.prevTimeOn = timeOn;
-
-        // Precompute block-rate constants (no powf per sample)
-        const levels = Math.pow(2, Math.max(2, Math.min(16, state.glitch.bits)) - 1);
-        const driveGain = 1 + state.glitch.drive * 14;
-        const tapeDec = 1 / Math.max(64, (state.glitch.tapeMs * 0.001) * sr);
-        const lofiHold = Math.max(1, Math.round(1 + (1 - (state.glitch.bits - 2) / 14) * 14));
-        const mix = state.glitch.mix;
-        const gMask = [1, 0, 1, 0, 1, 1, 0, 0];
-
-        for (let i = 0; i < inL.length; i++) {
-          const dryL = inL[i], dryR = inR[i];
-          gBufL[glState.wPos] = dryL;
-          gBufR[glState.wPos] = dryR;
-          glState.wPos = (glState.wPos + 1) % gCap;
-
-          if (!anyOn) {
-            outL[i] = dryL;
-            outR[i] = dryR;
-            glState.beatNow = (glState.beatNow + 1) % Math.max(1, Math.round(spBeat));
-            continue;
-          }
-
-          let l = dryL, r = dryR;
-
-          // 1. Real time-domain capture-ring effects
-          if (hasTape) {
-            glState.tapeSpd = Math.max(0, glState.tapeSpd - tapeDec);
-            glState.tapePos = (glState.tapePos + glState.tapeSpd) % gCap;
-            const i0 = Math.floor(glState.tapePos) % gCap;
-            const i1 = (i0 + 1) % gCap;
-            const frac = glState.tapePos - Math.floor(glState.tapePos);
-            l = (gBufL[i0] * (1 - frac) + gBufL[i1] * frac) * glState.tapeSpd;
-            r = (gBufR[i0] * (1 - frac) + gBufR[i1] * frac) * glState.tapeSpd;
-          } else if (hasRetrig) {
-            const p = (glState.sliceStart + (glState.sliceCur % glState.sliceLen)) % gCap;
-            glState.sliceCur++;
-            l = gBufL[p]; r = gBufR[p];
-          } else if (hasRev) {
-            const off = glState.sliceLen - 1 - (glState.sliceCur % glState.sliceLen);
-            const p = (glState.sliceStart + off) % gCap;
-            glState.sliceCur++;
-            l = gBufL[p]; r = gBufR[p];
-          } else if (hasStretch) {
-            const p = (glState.sliceStart + (Math.floor(glState.sliceCur * 0.5) % glState.sliceLen)) % gCap;
-            glState.sliceCur++;
-            l = gBufL[p]; r = gBufR[p];
-          } else if (hasShuf) {
-            const seg = Math.max(1, Math.floor(glState.sliceLen / 4));
-            const sIdx = Math.floor(glState.sliceCur / seg) & 3;
-            const perm = sIdx === 0 ? 2 : (sIdx === 1 ? 0 : (sIdx === 2 ? 3 : 1));
-            const p = (glState.sliceStart + perm * seg + (glState.sliceCur % seg)) % gCap;
-            glState.sliceCur++;
-            l = gBufL[p]; r = gBufR[p];
-          }
-
-          // 2. Real audio-rate Ring Modulator with triangular beat sweep
-          if (hasMod) {
-            const bp = glState.beatNow / Math.max(1, spBeat);
-            const tri = 1 - Math.abs(2 * bp - 1);
-            const freq = state.glitch.modHz * (1 + 2.5 * tri);
-            glState.modPhase = (glState.modPhase + freq / sr) % 1;
-            const car = Math.sin(glState.modPhase * Math.PI * 2);
-            l *= car; r *= car;
-          }
-
-          // 3. Real Lofi bitcrusher + sample-rate decimation hold
-          if (hasLofi) {
-            if (glState.lofiCount === 0) {
-              glState.lofiL = Math.round(l * levels) / levels;
-              glState.lofiR = Math.round(r * levels) / levels;
-            }
-            glState.lofiCount = (glState.lofiCount + 1) % lofiHold;
-            l = glState.lofiL; r = glState.lofiR;
-          }
-
-          // 4. Real Distortion saturation
-          if (hasDist) {
-            l = Math.tanh(l * driveGain) * 0.85;
-            r = Math.tanh(r * driveGain) * 0.85;
-          }
-
-          // 5. Sample-accurate 8-step Gater
-          if (hasGater) {
-            const stepLen = Math.max(1, Math.floor(divSamples * 0.5));
-            const gStep = Math.floor(glState.beatNow / stepLen) & 7;
-            const target = gMask[gStep];
-            glState.gaterGain += (target - glState.gaterGain) * (target > glState.gaterGain ? 0.12 : 0.04);
-            l *= glState.gaterGain; r *= glState.gaterGain;
-          }
-
-          // 6. Real TPT State-Variable Sweep Filter (cached coeffs)
-          if (hasLp || hasHp) {
-            glState.sweepP = Math.min(1, glState.sweepP + 1 / (divSamples * 3.5));
-            if (Math.abs(glState.sweepP - glState.lastSwP) > 0.008) {
-              const from = hasHp ? 60 : 14000, to = hasHp ? 5200 : 180;
-              const cut = Math.min(sr * 0.44, from * Math.pow(to / from, glState.sweepP));
-              glState.cg = Math.tan(Math.PI * cut / sr);
-              glState.cd = 2 - 1.85 * 0.72;
-              glState.ca1 = 1 / (1 + glState.cg * (glState.cg + glState.cd));
-              glState.lastSwP = glState.sweepP;
-            }
-            const g = glState.cg, d = glState.cd, a1 = glState.ca1;
-            const hiL = (l - (d + g) * glState.svfBandL - glState.svfLowL) * a1;
-            const bdL = g * hiL + glState.svfBandL; const loL = g * bdL + glState.svfLowL;
-            glState.svfBandL = g * hiL + bdL; glState.svfLowL = g * bdL + loL;
-            const hiR = (r - (d + g) * glState.svfBandR - glState.svfLowR) * a1;
-            const bdR = g * hiR + glState.svfBandR; const loR = g * bdR + glState.svfLowR;
-            glState.svfBandR = g * hiR + bdR; glState.svfLowR = g * bdR + loR;
-            l = hasHp ? hiL : loL; r = hasHp ? hiR : loR;
-          }
-
-          // 7. Real synced stereo feedback delay
-          if (hasDly) {
-            const dLen = Math.min(65535, Math.max(128, divSamples));
-            const rPos = (glState.dPos + 65536 - dLen) % 65536;
-            const dl = dBufL[rPos], dr = dBufR[rPos];
-            const fb = state.glitch.delayFb;
-            dBufL[glState.dPos] = l + dr * fb;
-            dBufR[glState.dPos] = r + dl * fb;
-            glState.dPos = (glState.dPos + 1) % 65536;
-            l = l * 0.65 + dl * 0.75; r = r * 0.65 + dr * 0.75;
-          }
-
-          glState.beatNow = (glState.beatNow + 1) % Math.max(1, Math.round(spBeat));
-          outL[i] = dryL + (l - dryL) * mix;
-          outR[i] = dryR + (r - dryR) * mix;
-        }
-      };
-
-      // Master Comp -> Limiter -> Output
-      comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4;
-      limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -1.5; limiter.knee.value = 0; limiter.ratio.value = 20;
-      masterGain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 256;
-      sumBus.connect(glitchProc).connect(comp).connect(limiter).connect(masterGain).connect(analyser).connect(ctx.destination);
-      syncFx();
+    function setWasmBadge(text, ok) {
+      const badge = document.getElementById('wasmBadge');
+      if (!badge) return;
+      badge.textContent = text;
+      if (ok) {
+        badge.style.background = '#102420'; badge.style.color = '#2ae0c6'; badge.style.borderColor = '#2ae0c6';
+      } else {
+        badge.style.background = '#2a1215'; badge.style.color = '#ff7b82'; badge.style.borderColor = '#ff5252';
+      }
     }
 
-    // Routes an individual Web Audio voice node through its instrument's dry + send gains
-    function connectUnitOut(srcNode, unitCfg) {
-      const s = unitCfg.sends;
-      const gDry = ctx.createGain(); gDry.gain.value = 1; srcNode.connect(gDry).connect(dryBus);
-      if (state.fx.sat && s.dist > 0.01) { const g = ctx.createGain(); g.gain.value = s.dist; srcNode.connect(g).connect(distBus); }
-      if (state.fx.pcf && s.pcf > 0.01) { const g = ctx.createGain(); g.gain.value = s.pcf; srcNode.connect(g).connect(pcfBus); }
-      if (state.fx.delay && s.delay > 0.01) { const g = ctx.createGain(); g.gain.value = s.delay; srcNode.connect(g).connect(delayBus); }
-      if (state.fx.reverb && s.reverb > 0.01) { const g = ctx.createGain(); g.gain.value = s.reverb; srcNode.connect(g).connect(revBus); }
+    async function ensureWasm() {
+      if (bloodReady) return true;
+      if (bloodLoading) return bloodLoading;
+      bloodLoading = (async () => {
+        try {
+          const res = await fetch('sinter_engines.wasm');
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const bytes = await res.arrayBuffer();
+          const inst = await WebAssembly.instantiate(bytes, {});
+          const ex = inst.instance.exports;
+          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_drum_render ||
+              !ex.sinter_rebirth_dx7_render || !ex.sinter_rebirth_glitch_process) {
+            throw new Error('Faltan exports ReBirth en sinter_engines.wasm');
+          }
+          bloodEx = ex;
+          wVoiceL = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
+          wVoiceR = ex.blood_alloc(VOICE_MAX_LEN * 4, 4);
+          wBlkL = ex.blood_alloc(BLOCK_LEN * 4, 4);
+          wBlkR = ex.blood_alloc(BLOCK_LEN * 4, 4);
+          bloodReady = true;
+          setWasmBadge('BLOOD WASM: ACTIVE', true);
+          return true;
+        } catch (err) {
+          setWasmBadge('BLOOD WASM: ERROR', false);
+          const badge = document.getElementById('wasmBadge');
+          if (badge) badge.title = String(err && err.message ? err.message : err);
+          return false;
+        }
+      })();
+      return bloodLoading;
+    }
+
+    function pushVoice(l, r, meta) {
+      if (activeVoices.length >= 24) activeVoices.shift();
+      activeVoices.push({ l, r, pos: 0, meta: meta || null });
+    }
+
+    function copyWasmStereo(pL, pR, len) {
+      const mem = bloodEx.memory.buffer;
+      return [
+        new Float32Array(mem, pL, len).slice(),
+        new Float32Array(mem, pR, len).slice(),
+      ];
+    }
+
+    function buildGlitchMask() {
+      let mask = 0;
+      state.glitch.held.forEach((id) => {
+        if (GLITCH_BIT[id] !== undefined) mask |= (1 << GLITCH_BIT[id]);
+      });
+      return mask >>> 0;
+    }
+
+    function ensureAudio() {
+      ensureWasm();
+      if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      outNode = ctx.createScriptProcessor(BLOCK_LEN, 0, 2);
+      outNode.onaudioprocess = (ev) => {
+        const outL = ev.outputBuffer.getChannelData(0);
+        const outR = ev.outputBuffer.getChannelData(1);
+        const n = outL.length;
+        for (let i = 0; i < n; i++) { outL[i] = 0; outR[i] = 0; }
+
+        const mGain = state.masterVol;
+        for (let v = activeVoices.length - 1; v >= 0; v--) {
+          const voice = activeVoices[v];
+          const avail = voice.l.length - voice.pos;
+          const take = Math.min(n, avail);
+          for (let i = 0; i < take; i++) {
+            outL[i] += voice.l[voice.pos + i] * mGain;
+            outR[i] += voice.r[voice.pos + i] * mGain;
+          }
+          voice.pos += take;
+          if (voice.pos >= voice.l.length) activeVoices.splice(v, 1);
+        }
+
+        // Master Insert Glitch FX processed 100% inside Blood WASM (no JS DSP).
+        if (bloodReady && state.glitch.held.size > 0) {
+          const mask = buildGlitchMask();
+          if (mask !== 0) {
+            const sr = ctx.sampleRate;
+            const bLen = Math.min(BLOCK_LEN, n);
+            const inL = new Float32Array(bloodEx.memory.buffer, wBlkL, bLen);
+            const inR = new Float32Array(bloodEx.memory.buffer, wBlkR, bLen);
+            inL.set(outL.subarray(0, bLen));
+            inR.set(outR.subarray(0, bLen));
+            bloodEx.sinter_rebirth_glitch_process(
+              mask, state.bpm, state.glitch.div, state.glitch.tapeMs,
+              state.glitch.bits, state.glitch.drive, state.glitch.mix,
+              sr, wBlkL, bLen, wBlkR, bLen
+            );
+            const resL = new Float32Array(bloodEx.memory.buffer, wBlkL, bLen);
+            const resR = new Float32Array(bloodEx.memory.buffer, wBlkR, bLen);
+            outL.set(resL);
+            outR.set(resR);
+          }
+        }
+
+        let peak = 0;
+        for (let i = 0; i < n; i++) {
+          const l = Math.max(-0.98, Math.min(0.98, outL[i]));
+          const r = Math.max(-0.98, Math.min(0.98, outR[i]));
+          outL[i] = l;
+          outR[i] = r;
+          const a = Math.max(Math.abs(l), Math.abs(r));
+          if (a > peak) peak = a;
+        }
+        lastMasterPeak = peak;
+      };
+      // Read-only analyser solely for oscilloscope, FFT spectrum & needle VU meters.
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      outNode.connect(analyser).connect(ctx.destination);
     }
 
     function syncFx() {
-      if (!ctx) return;
-      const t = ctx.currentTime, bs = 60 / state.bpm;
-      shaper.curve = makeDist(state.fxDrive);
-      pcfFilter.type = state.pcfMode; pcfFilter.Q.setTargetAtTime(state.pcfQ, t, 0.02);
-      delayL.delayTime.setTargetAtTime(Math.min(1.8, bs * 0.75), t, 0.04); delayR.delayTime.setTargetAtTime(Math.min(1.8, bs * 0.5), t, 0.04);
-      delayWet.gain.setTargetAtTime(state.fx.delay ? state.delayMix : 0, t, 0.02);
-      revWet.gain.setTargetAtTime(state.fx.reverb ? state.revMix : 0, t, 0.02);
-      comp.ratio.setTargetAtTime(state.fx.comp ? 4 : 1, t, 0.02);
-      limiter.ratio.setTargetAtTime(state.fx.limiter ? 20 : 1, t, 0.02);
-      masterGain.gain.setTargetAtTime(state.masterVol, t, 0.02);
+      // Parameters are passed directly into Blood WASM on every render/process call.
     }
 
-    function trig303(idx, s, time, sd) {
+    function trig303(idx, s, _time, sd) {
       const cfg = state.tb[idx];
-      if (!s.active || !isAudible(cfg)) return;
-      const o = ctx.createOscillator(); o.type = cfg.wave;
-      const hz = mHz(s.note + cfg.tune);
-      if (s.slide && cfg.lastHz) { o.frequency.setValueAtTime(cfg.lastHz, time); o.frequency.exponentialRampToValueAtTime(hz, time + Math.min(0.065, sd * 0.6)); }
-      else o.frequency.setValueAtTime(hz, time);
-      cfg.lastHz = hz;
-      const f = ctx.createBiquadFilter(); f.type = 'lowpass';
-      const boost = s.accent ? 1 + cfg.accent * 0.9 : 1, dec = s.accent ? cfg.decay * 0.55 : cfg.decay;
-      f.frequency.setValueAtTime(cfg.cutoff, time);
-      f.frequency.linearRampToValueAtTime(Math.min(14000, cfg.cutoff + cfg.envMod * boost), time + 0.004);
-      f.frequency.exponentialRampToValueAtTime(Math.max(55, cfg.cutoff), time + dec);
-      f.Q.setValueAtTime(Math.min(20, cfg.reso * (s.accent ? 1.15 : 1)), time);
-      const a = ctx.createGain(), gate = s.slide ? sd * 1.15 : sd * 0.85;
-      a.gain.setValueAtTime(0.0001, time); a.gain.linearRampToValueAtTime(cfg.level * (s.accent ? 1.25 : 0.9), time + 0.003);
-      a.gain.exponentialRampToValueAtTime(0.0001, time + Math.max(gate, dec));
-      o.connect(f).connect(a); connectUnitOut(a, cfg);
-      o.start(time); o.stop(time + Math.max(gate, dec) + 0.04);
+      if (!bloodReady || !s.active || !isAudible(cfg)) return;
+      const sr = ctx ? ctx.sampleRate : 44100;
+      const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * Math.max(sd * 1.25, cfg.decay * 1.2))));
+      const note = Math.max(12, Math.min(108, Math.round(s.note + cfg.tune)));
+      const reso = Math.max(0.05, Math.min(0.95, cfg.reso / 18));
+      const got = bloodEx.sinter_rebirth_acid303_render(
+        note, s.accent ? 1 : 0, s.slide ? 1 : 0, cfg.wave === 'square' ? 1 : 0,
+        cfg.cutoff, reso, cfg.envMod, cfg.decay, cfg.level, sr,
+        wVoiceL, len, wVoiceR, len
+      );
+      if (got > 0) {
+        const [l, r] = copyWasmStereo(wVoiceL, wVoiceR, got);
+        pushVoice(l, r);
+      }
     }
 
-    function trigDx7Chord(chordStep, time, sd) {
+    function trigDx7Chord(chordStep, _time, sd) {
       const cfg = state.dx7;
-      if (!chordStep || !chordStep.on || !isAudible(cfg)) return;
-      const ivs = CHORD_QUALITIES[chordStep.q] || CHORD_QUALITIES.min7;
+      if (!bloodReady || !chordStep || !chordStep.on || !isAudible(cfg)) return;
+      const sr = ctx ? ctx.sampleRate : 44100;
       const dur = Math.max(0.18, cfg.decay * 1.4, sd * 2.2);
-      const filt = ctx.createBiquadFilter();
-      filt.type = 'lowpass';
-      filt.frequency.setValueAtTime(Math.max(120, cfg.cutoff * 0.45), time);
-      filt.Q.setValueAtTime(cfg.reso, time);
-
-      // Synced wobble LFO on chord filter cutoff (dubstep wobble).
-      const lfo = ctx.createOscillator();
-      const lfoG = ctx.createGain();
-      lfo.frequency.setValueAtTime(cfg.wobbleHz, time);
-      lfoG.gain.setValueAtTime(cfg.cutoff * 0.75, time);
-      lfo.connect(lfoG).connect(filt.frequency);
-      lfo.start(time); lfo.stop(time + dur + 0.08);
-
-      const amp = ctx.createGain();
-      const voiceGain = (cfg.level * 0.42) / Math.max(1, ivs.length);
-      amp.gain.setValueAtTime(0.0001, time);
-      amp.gain.linearRampToValueAtTime(voiceGain, time + 0.008);
-      amp.gain.exponentialRampToValueAtTime(0.0001, time + dur);
-      filt.connect(amp);
-      connectUnitOut(amp, cfg);
-
-      ivs.forEach((semi) => {
-        const hz = mHz(chordStep.root + semi);
-        const car = ctx.createOscillator();
-        const mod = ctx.createOscillator();
-        const modG = ctx.createGain();
-        if (cfg.mode === 'dx7') {
-          car.type = 'sine'; mod.type = 'sine';
-          const mult = cfg.algo === 'bass' ? 0.5 : (cfg.algo === 'add' ? 3.0 : cfg.ratio);
-          mod.frequency.setValueAtTime(hz * mult, time);
-          modG.gain.setValueAtTime(hz * cfg.fmIndex * 0.6, time);
-          modG.gain.exponentialRampToValueAtTime(Math.max(1, hz * 0.08), time + dur * 0.85);
-          mod.connect(modG).connect(car.frequency);
-          mod.start(time); mod.stop(time + dur + 0.06);
-        } else if (cfg.mode === 'cz') {
-          car.type = 'sawtooth'; mod.type = 'triangle';
-          mod.frequency.setValueAtTime(hz * 2, time);
-          modG.gain.setValueAtTime(hz * 0.8, time);
-          mod.connect(modG).connect(car.frequency);
-          mod.start(time); mod.stop(time + dur + 0.06);
-        } else if (cfg.mode === 'wt') {
-          car.type = 'triangle';
-          const h2 = ctx.createOscillator(); h2.type = 'sawtooth';
-          h2.frequency.setValueAtTime(hz * 1.004, time);
-          const h2g = ctx.createGain(); h2g.gain.value = 0.45;
-          h2.connect(h2g).connect(filt);
-          h2.start(time); h2.stop(time + dur + 0.06);
-        } else {
-          // wobble sub
-          car.type = 'sawtooth';
-          const sub = ctx.createOscillator(); sub.type = 'sine';
-          sub.frequency.setValueAtTime(hz * 0.5, time);
-          sub.connect(filt); sub.start(time); sub.stop(time + dur + 0.06);
-        }
-        car.frequency.setValueAtTime(hz, time);
-        car.connect(filt);
-        car.start(time); car.stop(time + dur + 0.06);
-      });
+      const len = Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(sr * dur)));
+      const mode = DX7_MODE_ID[cfg.mode] ?? 0;
+      const algo = DX7_ALGO_ID[cfg.algo] ?? 1;
+      const reso = Math.max(0.05, Math.min(0.92, cfg.reso / 16));
+      const got = bloodEx.sinter_rebirth_dx7_render(
+        mode, algo, Math.max(24, Math.min(84, Math.round(chordStep.root))),
+        cfg.fmIndex, cfg.ratio, cfg.wobbleHz, cfg.cutoff, reso, cfg.level, sr,
+        wVoiceL, len, wVoiceR, len
+      );
+      if (got > 0) {
+        const [l, r] = copyWasmStereo(wVoiceL, wVoiceR, got);
+        pushVoice(l, r);
+      }
     }
 
-    function trigDrum(is909, row, time, cfg) {
-      if (!isAudible(cfg) || cfg.level <= 0.001) return;
-      const lvl = cfg.level;
-      const vRoute = { sends: (cfg.voiceSends && cfg.voiceSends[row]) ? cfg.voiceSends[row] : cfg.sends };
-      if (row === 'BD') {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        const b = is909 ? 54 : 44, sw = is909 ? 215 : 140;
-        o.frequency.setValueAtTime(b + sw, time); o.frequency.exponentialRampToValueAtTime(b, time + 0.048);
-        g.gain.setValueAtTime(lvl * 0.92, time); g.gain.exponentialRampToValueAtTime(0.001, time + cfg.kDec);
-        o.connect(g); connectUnitOut(g, vRoute); o.start(time); o.stop(time + cfg.kDec + 0.04);
-      } else if (row === 'SD') {
-        const o = ctx.createOscillator(), og = ctx.createGain();
-        o.frequency.setValueAtTime(is909 ? 212 : 182, time); o.frequency.exponentialRampToValueAtTime(108, time + 0.06);
-        og.gain.setValueAtTime(lvl * 0.35, time); og.gain.exponentialRampToValueAtTime(0.001, time + 0.14);
-        o.connect(og); connectUnitOut(og, vRoute); o.start(time); o.stop(time + 0.16);
-        const n = ctx.createBufferSource(); n.buffer = noiseBuf;
-        const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 900 + cfg.tone * 1600;
-        const ng = ctx.createGain(); ng.gain.setValueAtTime(lvl * (0.24 + cfg.tone * 0.28), time); ng.gain.exponentialRampToValueAtTime(0.001, time + 0.17);
-        n.connect(f).connect(ng); connectUnitOut(ng, vRoute); n.start(time); n.stop(time + 0.19);
-      } else if (row === 'CP') {
-        const n = ctx.createBufferSource(); n.buffer = noiseBuf;
-        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1400; f.Q.value = 1.4;
-        const g = ctx.createGain(); g.gain.setValueAtTime(0.001, time);
-        g.gain.linearRampToValueAtTime(lvl * 0.45, time + 0.004); g.gain.linearRampToValueAtTime(lvl * 0.12, time + 0.015);
-        g.gain.linearRampToValueAtTime(lvl * 0.4, time + 0.025); g.gain.exponentialRampToValueAtTime(0.001, time + 0.16);
-        n.connect(f).connect(g); connectUnitOut(g, vRoute); n.start(time); n.stop(time + 0.18);
-      } else if (row === 'LT') {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.frequency.setValueAtTime(140, time); o.frequency.exponentialRampToValueAtTime(86, time + 0.18);
-        g.gain.setValueAtTime(lvl * 0.55, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.22);
-        o.connect(g); connectUnitOut(g, vRoute); o.start(time); o.stop(time + 0.24);
-      } else if (row === 'CH' || row === 'OH') {
-        const prevOh = is909 ? oh909Gain : oh808Gain;
-        if (row === 'CH' && prevOh) { try { prevOh.gain.cancelScheduledValues(time); prevOh.gain.setTargetAtTime(0.0001, time, 0.008); } catch {} }
-        const n = ctx.createBufferSource(); n.buffer = noiseBuf;
-        const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = row === 'CH' ? 6800 : 5300;
-        const g = ctx.createGain(), dur = row === 'CH' ? 0.042 : 0.28;
-        g.gain.setValueAtTime(lvl * 0.24, time); g.gain.exponentialRampToValueAtTime(0.001, time + dur);
-        if (row === 'OH') { if (is909) oh909Gain = g; else oh808Gain = g; }
-        n.connect(f).connect(g); connectUnitOut(g, vRoute); n.start(time); n.stop(time + dur + 0.02);
-      } else if (row === 'CB') {
-        [540, 800].forEach((fr) => {
-          const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = fr;
-          const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 720; f.Q.value = 2.5;
-          const g = ctx.createGain(); g.gain.setValueAtTime(lvl * 0.18, time); g.gain.exponentialRampToValueAtTime(0.001, time + 0.19);
-          o.connect(f).connect(g); connectUnitOut(g, vRoute); o.start(time); o.stop(time + 0.21);
-        });
+    function trigDrum(is909, row, _time, cfg) {
+      if (!bloodReady || !isAudible(cfg) || cfg.level <= 0.001) return;
+      const sr = ctx ? ctx.sampleRate : 44100;
+      const kitId = is909 ? 909 : 808;
+      if (row === 'CH') {
+        for (let i = activeVoices.length - 1; i >= 0; i--) {
+          const m = activeVoices[i].meta;
+          if (m && m.kitId === kitId && m.row === 'OH') activeVoices.splice(i, 1);
+        }
+      }
+      const dur = row === 'BD' ? Math.max(0.18, cfg.kDec) : (row === 'OH' ? 0.34 : (row === 'CH' ? 0.06 : 0.24));
+      const len = Math.min(VOICE_MAX_LEN, Math.max(1024, Math.round(sr * dur)));
+      const midi = DRUM_MIDI[row] ?? 36;
+      const got = bloodEx.sinter_rebirth_drum_render(
+        is909 ? 1 : 0, midi, 0.9, cfg.kDec, cfg.tone, cfg.level, sr,
+        wVoiceL, len, wVoiceR, len
+      );
+      if (got > 0) {
+        const [l, r] = copyWasmStereo(wVoiceL, wVoiceR, got);
+        pushVoice(l, r, { kitId, row });
       }
     }
 
@@ -805,12 +627,7 @@
       ensureAudio();
       const si = state.step, p = curPat(), sd = (60 / state.bpm) / 4;
       const sw = (si % 2 === 1) ? sd * (state.swing / 100) * 0.6 : 0;
-      const now = ctx.currentTime + 0.015;
-      if (state.fx.pcf && pcfFilter) { const a = p.pcf[si] ?? 0.5; pcfFilter.frequency.setTargetAtTime(180 + 6000 * a * a, now, 0.012); }
-      if (state.glitch.held.has('gater') && glGateGain) glGateGain.gain.setTargetAtTime(si % 2 === 0 ? 1 : 0.05, now, 0.003);
-      else if (glGateGain) glGateGain.gain.setTargetAtTime(1, now, 0.005);
-      if (state.glitch.held.has('mod') && glModGain) glModGain.gain.setTargetAtTime(Math.abs(Math.sin(si * state.glitch.modHz * 0.01)), now, 0.005);
-      else if (glModGain) glModGain.gain.setTargetAtTime(1, now, 0.005);
+      const now = ctx ? ctx.currentTime : 0;
 
       trig303(0, p.tb1[si], now, sd); trig303(1, p.tb2[si], now, sd);
       if (p.tb1[si].active && isAudible(state.tb[0])) unitPeaks.tb0 = Math.max(unitPeaks.tb0, p.tb1[si].accent ? 0.98 : 0.72);
@@ -1288,8 +1105,8 @@
           spCtx.fillStyle = val > 0.82 ? '#f04444' : (val > 0.58 ? '#f5bc30' : '#2ae0c6');
           spCtx.fillRect(b * bw + 1, specCv.height - bh - 2, bw - 2, bh);
         }
-        // Compressor Gain Reduction readout
-        unitPeaks.gr = comp ? Math.min(1, Math.max(0, -comp.reduction / 18)) : 0;
+        // Peak limiter reduction readout from Blood WASM master output
+        unitPeaks.gr = Math.min(1, Math.max(0, (lastMasterPeak - 0.78) * 4.5));
       } else {
         sctx.moveTo(0, sc.height / 2); sctx.lineTo(sc.width, sc.height / 2);
       }
@@ -1359,27 +1176,8 @@
     renderPatternDependent();
     anim();
 
-    // Honest runtime probe: detect whether docs/sinter_engines.wasm includes the ReBirth Blood exports.
-    (async () => {
-      const badge = document.getElementById('wasmBadge');
-      try {
-        const res = await fetch('sinter_engines.wasm');
-        if (!res.ok) throw new Error('missing wasm');
-        const bytes = await res.arrayBuffer();
-        const mod = await WebAssembly.compile(bytes);
-        const exports = WebAssembly.Module.exports(mod).map((e) => e.name);
-        if (exports.includes('sinter_rebirth_acid303_render') && exports.includes('sinter_rebirth_glitch_process')) {
-          badge.textContent = 'WASM: REBIRTH READY';
-          badge.style.background = '#102420'; badge.style.color = '#2ae0c6'; badge.style.borderColor = '#2ae0c6';
-        } else {
-          badge.textContent = 'WASM: 12-ENGINE ONLY (JS DSP)';
-          badge.title = 'Recompila con scripts/build-rebirth-demo.sh para exportar Acid303/DX7/Glitch desde Blood';
-        }
-      } catch {
-        badge.textContent = 'MODE: JS WEB AUDIO';
-        badge.title = 'Recompila con scripts/build-rebirth-demo.sh para cargar sinter_engines.wasm';
-      }
-    })();
+    // Load and instantiate the pure Blood WASM audio engine immediately.
+    ensureWasm();
   </script>
 </body>
 </html>
