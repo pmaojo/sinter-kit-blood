@@ -458,7 +458,7 @@
 
     // ---------- Blood WASM Audio + Vector UI Engine ----------
     let ctx, outNode, analyser, bloodEx = null, bloodReady = false, bloodLoading = null;
-    const UI_MAX_CMDS = 64, VOICE_MAX_LEN = 24576, BLOCK_LEN = 4096;
+    const UI_MAX_CMDS = 64, VOICE_MAX_LEN = 24576, BLOCK_LEN = 2048;
     let wVoiceL = 0, wVoiceR = 0, wCmds = 0, wCols = 0, lastMasterPeak = 0;
     const activeVoices = [], voiceCache = new Map();
     const cachePut = (k, v) => { if (voiceCache.size >= 128) voiceCache.delete(voiceCache.keys().next().value); voiceCache.set(k, v); };
@@ -597,31 +597,65 @@
         const outL = ev.outputBuffer.getChannelData(0), outR = ev.outputBuffer.getChannelData(1);
         const n = Math.min(BLOCK_LEN, outL.length);
         if (!bloodReady) { outL.fill(0); outR.fill(0); return; }
+
+        // Sample-accurate step scheduler (0.00ms jitter between voices & beats).
+        if (state.playing) {
+          const sr = ctx.sampleRate;
+          const sd = (60 / state.bpm) / 4;
+          const baseSamples = sd * sr;
+          while (samplesToStep < n) {
+            const off = Math.max(0, Math.floor(samplesToStep));
+            const si = state.step, p = curPat();
+            trig303(0, p.tb1[si], sd, off);
+            trig303(1, p.tb2[si], sd, off);
+            if (si % 2 === 0) trigChord(state.chord.steps[Math.floor(si / 2)], off);
+            for (let ri = 0; ri < ROWS_808.length; ri++) {
+              const r = ROWS_808[ri]; if (p.d808[r][si]) trigDrum(false, r, state.u808, off);
+            }
+            for (let ri = 0; ri < ROWS_909.length; ri++) {
+              const r = ROWS_909[ri]; if (p.d909[r][si]) trigDrum(true, r, state.u909, off);
+            }
+            uiStep = si;
+            state.step = (si + 1) % 16;
+            if (state.step === 0) {
+              state.bar++;
+              if (state.mode === 'SONG') state.patIdx = (state.patIdx + 1) % 4;
+            }
+            const sw = (si % 2 === 0) ? (baseSamples * (state.shuffle / 100) * 0.45) : -(baseSamples * (state.shuffle / 100) * 0.45);
+            samplesToStep += Math.max(256, baseSamples + sw);
+          }
+          samplesToStep -= n;
+        }
+
         const v = getFxViews(n);
         v.dryL.fill(0); v.dryR.fill(0); v.distL.fill(0); v.distR.fill(0);
         v.pcfL.fill(0); v.pcfR.fill(0); v.dlyInL.fill(0); v.dlyInR.fill(0);
         v.compL.fill(0); v.compR.fill(0);
 
         for (let vi = activeVoices.length - 1; vi >= 0; vi--) {
-          const vo = activeVoices[vi], take = Math.min(n, vo.l.length - vo.pos);
+          const vo = activeVoices[vi];
           const mix = vo.mix;
-          if (!mix.mute) {
+          const blockStart = vo.pos < 0 ? Math.min(n, -vo.pos) : 0;
+          const srcStart = vo.pos < 0 ? 0 : vo.pos;
+          const take = Math.min(n - blockStart, vo.l.length - srcStart);
+          if (take > 0 && !mix.mute) {
             const ang = (mix.pan + 1) * 0.25 * Math.PI;
             const pl = Math.cos(ang), pr = Math.sin(ang);
             const tL = mix.dist ? v.distL : (mix.pcf ? v.pcfL : (mix.comp ? v.compL : v.dryL));
             const tR = mix.dist ? v.distR : (mix.pcf ? v.pcfR : (mix.comp ? v.compR : v.dryR));
             const dlySend = mix.delay || 0;
             for (let i = 0; i < take; i++) {
-              const sl = vo.l[vo.pos + i] * pl, sr = vo.r[vo.pos + i] * pr;
-              tL[i] += sl; tR[i] += sr;
-              if (dlySend > 0.01) { v.dlyInL[i] += sl * dlySend; v.dlyInR[i] += sr * dlySend; }
+              const sl = vo.l[srcStart + i] * pl, sr = vo.r[srcStart + i] * pr;
+              const bi = blockStart + i;
+              tL[bi] += sl; tR[bi] += sr;
+              if (dlySend > 0.01) { v.dlyInL[bi] += sl * dlySend; v.dlyInR[bi] += sr * dlySend; }
             }
           }
-          vo.pos += take;
+          vo.pos += n;
           if (vo.pos >= vo.l.length) activeVoices.splice(vi, 1);
         }
 
-        const pcfVal = curPat().pcf[state.step % 16] ?? 0.5;
+        const pcfVal = curPat().pcf[uiStep >= 0 ? uiStep % 16 : 0] ?? 0.5;
         lastGrNorm = bloodEx.sinter_rebirth_fx_process(
           ctx.sampleRate, state.bpm,
           state.distAmt, state.distShape,
@@ -639,9 +673,9 @@
       analyser = ctx.createAnalyser(); analyser.fftSize = 256;
       outNode.connect(analyser).connect(ctx.destination);
     }
-    function pushVoice(l, r, mix, meta) {
+    function pushVoice(l, r, mix, meta, startOff = 0) {
       if (activeVoices.length >= 24) activeVoices.shift();
-      activeVoices.push({ l, r, pos: 0, mix, meta: meta || null });
+      activeVoices.push({ l, r, pos: -startOff, mix, meta: meta || null });
     }
     const copyStereo = (len) => {
       const m = bloodEx.memory.buffer;
@@ -649,7 +683,7 @@
     };
     const quantLen = (samples) => Math.min(VOICE_MAX_LEN, Math.max(2048, Math.round(samples / 2048) * 2048));
 
-    function trig303(idx, s, sd) {
+    function trig303(idx, s, sd, startOff = 0) {
       const cfg = state.tb[idx];
       if (!bloodReady || !s.active || cfg.mix.mute) return;
       const sr = ctx ? ctx.sampleRate : 44100;
@@ -663,9 +697,9 @@
         if (got <= 0) return;
         pair = copyStereo(got); cachePut(key, pair);
       }
-      pushVoice(pair[0], pair[1], cfg.mix);
+      pushVoice(pair[0], pair[1], cfg.mix, null, startOff);
     }
-    function trigDrum(is909, row, cfg) {
+    function trigDrum(is909, row, cfg, startOff = 0) {
       if (!bloodReady || cfg.mix.mute || cfg.mix.level <= 0.001) return;
       const vCfg = (cfg.voices && cfg.voices[row]) ? cfg.voices[row] : { level: 1, decay: cfg.kDec, tone: cfg.tone, mute: false };
       if (vCfg.mute || vCfg.level <= 0.001) return;
@@ -685,9 +719,9 @@
         if (got <= 0) return;
         pair = copyStereo(got); cachePut(key, pair);
       }
-      pushVoice(pair[0], pair[1], cfg.mix, { kitId, row });
+      pushVoice(pair[0], pair[1], cfg.mix, { kitId, row }, startOff);
     }
-    function trigChord(chStep) {
+    function trigChord(chStep, startOff = 0) {
       const cfg = state.chord;
       if (!bloodReady || cfg.mix.mute || !chStep || !chStep.on) return;
       const sr = ctx ? ctx.sampleRate : 44100;
@@ -700,29 +734,28 @@
         if (got <= 0) return;
         pair = copyStereo(got); cachePut(key, pair);
       }
-      pushVoice(pair[0], pair[1], cfg.mix);
+      pushVoice(pair[0], pair[1], cfg.mix, null, startOff);
     }
 
-    // ---------- Drift-Free RB-338 Sequencer ----------
-    let timer = null, nextStepAt = 0;
-    function tick() {
-      if (!state.playing) return;
+    // ---------- Sample-Accurate Audio-Thread Sequencer State ----------
+    let samplesToStep = 0, uiStep = -1, lastUiStep = -2;
+    const start = () => {
+      if (state.playing) return;
       ensureAudio();
-      const si = state.step, p = curPat(), sd = (60 / state.bpm) / 4;
-      const sw = (si % 2 === 1) ? sd * (state.shuffle / 100) * 0.6 : 0;
-      trig303(0, p.tb1[si], sd); trig303(1, p.tb2[si], sd);
-      if (si % 2 === 0) trigChord(state.chord.steps[Math.floor(si / 2)], sd);
-      ROWS_808.forEach((r) => { if (p.d808[r][si]) trigDrum(false, r, state.u808); });
-      ROWS_909.forEach((r) => { if (p.d909[r][si]) trigDrum(true, r, state.u909); });
-      highlight(si);
-      state.step = (si + 1) % 16;
-      if (state.step === 0) { state.bar++; if (state.mode === 'SONG') state.patIdx = (state.patIdx + 1) % 4; }
-      const ms = (sd + (si % 2 === 0 ? sw : -sw * 0.2)) * 1000, tNow = performance.now();
-      nextStepAt = (nextStepAt === 0 || tNow - nextStepAt > 250) ? tNow + ms : nextStepAt + ms;
-      timer = setTimeout(tick, Math.max(10, nextStepAt - tNow));
-    }
-    const start = () => { if (state.playing) return; ensureAudio(); state.playing = true; nextStepAt = performance.now(); document.getElementById('playBtn').textContent = '⏸'; tick(); };
-    const stop = () => { state.playing = false; clearTimeout(timer); nextStepAt = 0; state.step = 0; highlight(-1); document.getElementById('playBtn').textContent = '▶'; };
+      samplesToStep = 0;
+      state.playing = true;
+      document.getElementById('playBtn').textContent = '⏸';
+    };
+    const stop = () => {
+      state.playing = false;
+      samplesToStep = 0;
+      state.step = 0;
+      uiStep = -1;
+      lastUiStep = -2;
+      activeVoices.length = 0;
+      highlight(-1);
+      document.getElementById('playBtn').textContent = '▶';
+    };
     function highlight(si) {
       document.getElementById('stepLcd').textContent = String(si < 0 ? 1 : si + 1).padStart(2, '0');
       document.getElementById('barLcd').textContent = String(state.bar).padStart(2, '0');
@@ -971,6 +1004,7 @@
         rms = Math.sqrt(rms / wb.length);
       }
       const tgt = Math.min(1, rms * 3.0); vu = tgt > vu ? tgt : vu * 0.84; pk = tgt > pk ? tgt : Math.max(0, pk - 0.012);
+      if (uiStep !== lastUiStep) { lastUiStep = uiStep; highlight(uiStep); }
       if (bloodReady) {
         execBloodDraw(vuL, bloodEx.sinter_ui_led_vu(vu, pk, vuL.width, vuL.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
         execBloodDraw(vuR, bloodEx.sinter_ui_led_vu(vu * 0.96, pk * 0.98, vuR.width, vuR.height, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS));
