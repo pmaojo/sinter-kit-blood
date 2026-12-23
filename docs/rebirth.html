@@ -906,8 +906,8 @@
         const wBtn = document.createElement('button'); wBtn.textContent = cfg.wave === 'sawtooth' ? 'SAW' : 'SQR'; wBtn.onclick = () => { cfg.wave = cfg.wave === 'sawtooth' ? 'square' : 'sawtooth'; wBtn.textContent = cfg.wave === 'sawtooth' ? 'SAW' : 'SQR'; };
         const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
         const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
-        const rBtn = document.createElement('button'); rBtn.textContent = 'RND'; rBtn.onclick = () => { const next = mkRandAcid(idx === 0 ? 36 : 48, Date.now() & 0xfffffff); if (idx === 0) curPat().tb1 = next; else curPat().tb2 = next; renderSynths(); };
-        const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { steps.forEach((s) => { s.active = false; s.accent = false; s.slide = false; }); renderSynths(); };
+        const rBtn = document.createElement('button'); rBtn.textContent = 'RND'; rBtn.onclick = () => { const next = mkRandAcid(idx === 0 ? 36 : 48, Date.now() & 0xfffffff); if (idx === 0) curPat().tb1 = next; else curPat().tb2 = next; renderSynths(); applyTheme(); attachCollapseButtons(); };
+        const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { steps.forEach((s) => { s.active = false; s.accent = false; s.slide = false; }); renderSynths(); applyTheme(); attachCollapseButtons(); };
         actions.append(makeSendsBar(cfg), wBtn, rBtn, cBtn, mBtn, sBtn); head.appendChild(actions);
 
         const deck = document.createElement('div'); deck.className = 'deck';
@@ -959,8 +959,8 @@
       });
       algoSel.onchange = (e) => { cfg.algo = e.target.value; };
 
-      const dubB = document.createElement('button'); dubB.textContent = 'DUB'; dubB.onclick = () => { cfg.chords = DUB_MINOR_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); };
-      const skB = document.createElement('button'); skB.textContent = 'SKANK'; skB.onclick = () => { cfg.chords = SKANK_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); };
+      const dubB = document.createElement('button'); dubB.textContent = 'DUB'; dubB.onclick = () => { cfg.chords = DUB_MINOR_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); applyTheme(); attachCollapseButtons(); };
+      const skB = document.createElement('button'); skB.textContent = 'SKANK'; skB.onclick = () => { cfg.chords = SKANK_CHORDS.map((c) => ({ ...c })); renderDx7Unit(); applyTheme(); attachCollapseButtons(); };
       const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
       const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
       act.append(makeSendsBar(cfg), modeSel, algoSel, dubB, skB, mBtn, sBtn);
@@ -1011,7 +1011,7 @@
       const act = document.createElement('div'); act.className = 'row';
       const mBtn = document.createElement('button'); mBtn.className = `mute ${cfg.mute ? 'on' : ''}`; mBtn.textContent = 'M'; mBtn.onclick = () => { cfg.mute = !cfg.mute; mBtn.classList.toggle('on', cfg.mute); };
       const sBtn = document.createElement('button'); sBtn.className = `solo ${cfg.solo ? 'on' : ''}`; sBtn.textContent = 'S'; sBtn.onclick = () => { cfg.solo = !cfg.solo; sBtn.classList.toggle('on', cfg.solo); };
-      const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { rows.forEach((r) => data[r].fill(false)); renderDrumUnit(elId, is909, rows, cfg, data); };
+      const cBtn = document.createElement('button'); cBtn.textContent = 'CLR'; cBtn.onclick = () => { rows.forEach((r) => data[r].fill(false)); renderDrumUnit(elId, is909, rows, cfg, data); applyTheme(); attachCollapseButtons(); };
       act.append(cBtn, mBtn, sBtn); head.appendChild(act);
 
       const deck = document.createElement('div'); deck.className = 'deck';
