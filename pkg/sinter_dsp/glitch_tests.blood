@@ -1,38 +1,35 @@
 namespace sinter_dsp
 
-@test
-fn glitch_rack_bypass_is_identity() {
+test "GlitchRack bypass is identity" {
     let g = GlitchRack.new(48000.0)
     let (ol, or_) = g.process_frame(0.42, -0.31)
-    assert(ol == 0.42 && or_ == -0.31)
+    assert ol == 0.42 && or_ == -0.31
 }
 
-@test
-fn glitch_rack_lofi_and_dist_transform_signal() {
+test "GlitchRack Lofi and Distortion transform signal and release_all clears mask" {
     let g = GlitchRack.new(48000.0)
     g.set_hold(.Lofi, true)
     g.set_hold(.Distortion, true)
     let (ol, _or) = g.process_frame(0.37, 0.37)
-    assert(ol != 0.37)
+    assert ol != 0.37
     g.release_all()
-    assert(g.hold_mask == 0u32)
+    assert g.hold_mask == 0u32
 }
 
-@test
-fn glitch_rack_time_domain_retrigger_and_tape_stop() {
+test "GlitchRack Retrigger and TapeStop process ring buffer" {
     let g = GlitchRack.new(48000.0)
-    for i in 0..2048 {
-        let x = audio.fast_sin01((i.to_f32() * 0.01))
+    for i in 0..8192u64 {
+        let x = audio.fast_sin01(i.to_f32() * 0.01)
         let _ = g.process_frame(x, x)
     }
     g.set_hold(.Retrigger, true)
     let (rl, _rr) = g.process_frame(0.0, 0.0)
-    assert(rl != 0.0)
+    assert rl != 0.0
     g.release_all()
     g.set_hold(.TapeStop, true)
     let start_spd = g.ring.tape_speed
-    for _ in 0..200 {
+    for _ in 0..200u64 {
         let _ = g.process_frame(0.5, 0.5)
     }
-    assert(g.ring.tape_speed < start_spd)
+    assert g.ring.tape_speed < start_spd
 }

@@ -1,11 +1,10 @@
 namespace sinter_ui
 
-@test
-fn analog_vu_needle_sweeps_and_clamps() {
+test "analog VU needle sweeps and clamps" {
     let a_low = analog_vu_needle_angle(-0.5)
     let a_mid = analog_vu_needle_angle(0.5)
     let a_high = analog_vu_needle_angle(1.5)
-    assert(a_low < a_mid)
-    assert(a_mid < a_high)
-    assert(a_mid > -1.58 && a_mid < -1.56)
+    assert a_low < a_mid
+    assert a_mid < a_high
+    assert a_mid > -1.58 && a_mid < -1.56
 }

@@ -92,5 +92,5 @@ pub fn render_rebirth_rack_svg(theme_name: str) -> str {
     }
 
     b.push_str("</svg>\n")
-    b.to_str()
+    b.to_str() ?? ""
 }

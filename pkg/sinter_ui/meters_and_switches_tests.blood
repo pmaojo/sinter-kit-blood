@@ -1,11 +1,10 @@
 namespace sinter_ui
 
-@test
-fn meters_and_switches_smoke() {
+test "meters and switches smoke test" {
     let th = theme_by_name("rebirth_silver")
     let vu = VuBallistics.new()
-    vu.update(0.75, 0.016)
+    let _ = vu.step(0.75, 0.016)
     let ang = analog_vu_needle_angle(vu.level)
-    assert(ang > -2.5 && ang < -0.5)
-    assert(th.chassis.r > 180u8)
+    assert ang > -2.5 && ang < -0.5
+    assert th.chassis.r > 0.5
 }

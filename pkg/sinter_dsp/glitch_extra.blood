@@ -42,7 +42,7 @@ pub fn SweepFilter.process_frame(
         let from_hz: f32 = if high_pass { 40.0 } else { 16000.0 }
         let to_hz: f32 = if high_pass { 6000.0 } else { 180.0 }
         let ratio = (to_hz / from_hz).to_f64()
-        let raw_cut = from_hz.to_f64() * std.f64.powf(ratio, p.to_f64())
+        let raw_cut = from_hz.to_f64() * std.f64.pow(ratio, p.to_f64())
         let max_cut = sample_rate.to_f64() * 0.45
         let cutoff = if raw_cut < max_cut { raw_cut } else { max_cut }
         let g = std.f64.tan(3.141592653589793 * cutoff / sample_rate.to_f64()).to_f32()

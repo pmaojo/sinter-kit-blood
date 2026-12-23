@@ -1,19 +1,18 @@
 namespace sinter_logic
 
-@test
-fn chord_sequencer_voicing_and_advance() {
+test "ChordSequencer voicing inversion advance and transpose" {
     let seq = ChordSequencer.dub_minor()
-    assert(seq.steps.len() == 8u64)
+    assert seq.steps.len() == 8u64
     let first = seq.advance()
-    assert(first.active && first.root_midi == 48u8)
+    assert first.active && first.root_midi == 48u8
     let notes = chord_notes(first)
-    assert(notes.len() == 4u64)
-    assert(notes[0] == 48u8 && notes[1] == 51u8 && notes[2] == 55u8 && notes[3] == 58u8)
+    assert notes.len() == 4u64
+    assert notes[0] == 48u8 && notes[1] == 51u8 && notes[2] == 55u8 && notes[3] == 58u8
 
     let inv = ChordStep { active: true, root_midi: 48u8, quality: .Minor, inversion: 1u8, wobble_beats: 1u8 }
     let inv_notes = chord_notes(inv)
-    assert(inv_notes[0] == 60u8 && inv_notes[1] == 51u8 && inv_notes[2] == 55u8)
+    assert inv_notes[0] == 60u8 && inv_notes[1] == 51u8 && inv_notes[2] == 55u8
 
     seq.transpose(2)
-    assert(seq.steps[0].root_midi == 50u8)
+    assert seq.steps[0].root_midi == 50u8
 }

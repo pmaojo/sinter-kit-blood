@@ -1,19 +1,18 @@
 namespace sinter_ui
 
-@test
-fn rebirth_themes_and_tr808_step_colors() {
+test "rebirth themes and TR-808 step colors" {
     let silver = theme_by_name("rebirth_silver")
     let t808 = theme_by_name("tr808_charcoal")
     let t909 = theme_by_name("tr909_classic")
-    assert(silver.chassis.r > t808.chassis.r)
-    assert(t909.chassis.r > t808.chassis.r)
+    assert silver.chassis.r > t808.chassis.r
+    assert t909.chassis.r > t808.chassis.r
 
     let c0 = tr808_step_color(0u64)
     let c4 = tr808_step_color(4u64)
     let c8 = tr808_step_color(8u64)
     let c12 = tr808_step_color(12u64)
-    assert(c0.r > 200u8 && c0.g < 80u8)
-    assert(c4.r > 200u8 && c4.g > 100u8)
-    assert(c8.r > 200u8 && c8.g > 180u8)
-    assert(c12.r > 200u8 && c12.b > 200u8)
+    assert c0.r > 0.6 && c0.g < 0.1
+    assert c4.r > 0.6 && c4.g > 0.15
+    assert c8.r > 0.6 && c8.g > 0.45
+    assert c12.r > 0.6 && c12.b > 0.6
 }

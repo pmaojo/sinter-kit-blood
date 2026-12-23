@@ -1,20 +1,19 @@
 namespace sinter_instruments
 
-@test
-fn acid_pattern_edit_and_bank_switch() {
+test "AcidPattern edit and AcidBank switch" {
     let bank = AcidBank.new()
-    assert(bank.slots.len() == 8u64)
-    assert(bank.slots[0].steps.len() == 16u64)
+    assert bank.slots.len() == 8u64
+    assert bank.slots[0].steps.len() == 16u64
 
     let copy = bank.slots[0].duplicate("C1")
     copy.transpose(12)
-    assert(copy.steps[0].note == 48u8)
+    assert copy.steps[0].note == 48u8
     copy.clear()
-    assert(!copy.steps[0].active)
+    assert !copy.steps[0].active
 
     copy.randomize(42u64, 36u8)
-    assert(copy.steps[0].note >= 36u8 && copy.steps[0].note <= 72u8)
+    assert copy.steps[0].note >= 36u8 && copy.steps[0].note <= 72u8
 
     bank.select(3u64)
-    assert(bank.active_idx == 3u64)
+    assert bank.active_idx == 3u64
 }

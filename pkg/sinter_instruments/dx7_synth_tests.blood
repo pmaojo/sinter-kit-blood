@@ -1,7 +1,6 @@
 namespace sinter_instruments
 
-@test
-fn dx7_chord_synth_all_modes_produce_audio() {
+test "Dx7ChordSynth all modes produce audio" {
     let e = Dx7ChordSynth.new(6u64, 48000.0)
     let eid = sinter_protocol.EngineId.new(0u32)
     let evs: Vec<sinter_protocol.EngineEvent> = [
@@ -9,28 +8,29 @@ fn dx7_chord_synth_all_modes_produce_audio() {
         sinter_protocol.EngineEvent.note_on(eid, 0u32, 51u8, 0.85),
         sinter_protocol.EngineEvent.note_on(eid, 0u32, 55u8, 0.85),
     ]
-    let ol: Vec<f32> = [0.0; 128]
-    let or_: Vec<f32> = [0.0; 128]
+    let ol = Vec.with_capacity<f32>(128u64)
+    let or_ = Vec.with_capacity<f32>(128u64)
+    for _ in 0..128u64 { ol.push(0.0); or_.push(0.0) }
 
     e.mode = .Dx7Fm
     e.process_block(mut ol, mut or_, evs.view_of(), 48000.0)
-    assert(e.active_voices() == 3u32)
+    assert e.active_voices() == 3u32
     let energy: f32 = 0.0
-    for i in 0..128 { energy = energy + (if ol[i] < 0.0 { -ol[i] } else { ol[i] }) }
-    assert(energy > 0.05)
+    for i in 0..128u64 { energy = energy + (if ol[i] < 0.0 { -ol[i] } else { ol[i] }) }
+    assert energy > 0.05
 
     e.reset()
     e.mode = .CzPhaseDist
     e.process_block(mut ol, mut or_, evs.view_of(), 48000.0)
-    assert(e.active_voices() == 3u32)
+    assert e.active_voices() == 3u32
 
     e.reset()
     e.mode = .Wavetable
     e.process_block(mut ol, mut or_, evs.view_of(), 48000.0)
-    assert(e.active_voices() == 3u32)
+    assert e.active_voices() == 3u32
 
     e.reset()
     e.mode = .WobbleSub
     e.process_block(mut ol, mut or_, evs.view_of(), 48000.0)
-    assert(e.active_voices() == 3u32)
+    assert e.active_voices() == 3u32
 }

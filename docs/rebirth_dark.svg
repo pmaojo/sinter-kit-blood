@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="580" viewBox="0 0 920 580">
+<rect width="920" height="580" rx="14" fill="rgb(16,18,22)"/>
+<rect x="18" y="16" width="884" height="86" rx="10" fill="rgb(2,2,3)" stroke="rgb(9,11,15)" stroke-width="1.5"/>
+<text x="36" y="44" font-family="monospace" font-size="14" font-weight="bold" fill="rgb(206,214,226)">REBIRTH RB-338 + DX7 + GLITCH FX // SINTER KIT BLOOD</text>
+<rect x="36" y="56" width="104" height="32" rx="4" fill="rgb(16,12,8)" stroke="rgb(43,47,54)" stroke-width="1.5"/>
+<text x="88" y="78" text-anchor="middle" font-family="monospace" font-size="18" font-weight="bold" fill="rgb(255,106,40)">140.0</text>
+<rect x="680.0" y="28.0" width="90.0" height="62.0" rx="5" fill="rgb(243,230,196)" stroke="rgb(107,88,54)" stroke-width="1.5"/>
+<path d="M 695.2 57.7 A 39.6 39.6 0 0 1 738.2 46.5" fill="none" stroke="rgb(58,52,40)" stroke-width="1.8"/>
+<path d="M 738.2 46.5 A 39.6 39.6 0 0 1 754.8 57.7" fill="none" stroke="rgb(204,42,36)" stroke-width="2.6"/>
+<line x1="725.0" y1="83.8" x2="738.9" y2="48.4" stroke="rgb(24,20,16)" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="725.0" cy="83.8" r="4" fill="rgb(34,32,28)"/>
+<text x="725.0" y="66.4" text-anchor="middle" font-family="monospace" font-size="9" font-weight="bold" fill="rgb(58,52,40)">VU L</text>
+<rect x="782.0" y="28.0" width="90.0" height="62.0" rx="5" fill="rgb(243,230,196)" stroke="rgb(107,88,54)" stroke-width="1.5"/>
+<path d="M 797.2 57.7 A 39.6 39.6 0 0 1 840.2 46.5" fill="none" stroke="rgb(58,52,40)" stroke-width="1.8"/>
+<path d="M 840.2 46.5 A 39.6 39.6 0 0 1 856.8 57.7" fill="none" stroke="rgb(204,42,36)" stroke-width="2.6"/>
+<line x1="827.0" y1="83.8" x2="837.2" y2="47.2" stroke="rgb(24,20,16)" stroke-width="1.8" stroke-linecap="round"/>
+<circle cx="827.0" cy="83.8" r="4" fill="rgb(34,32,28)"/>
+<text x="827.0" y="66.4" text-anchor="middle" font-family="monospace" font-size="9" font-weight="bold" fill="rgb(58,52,40)">VU R</text>
+<rect x="18" y="114" width="884" height="118" rx="10" fill="rgb(2,2,3)" stroke="rgb(9,11,15)" stroke-width="1.5"/>
+<text x="36" y="136" font-family="monospace" font-size="12" font-weight="bold" fill="rgb(206,214,226)">TB-303 #1 // ACID303 BASSLINE</text>
+<path d="M 69.4 194.6 A 23.5 23.5 0 1 1 102.6 194.6" fill="none" stroke="rgb(1,2,2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M 69.4 194.6 A 23.5 23.5 0 0 1 86.0 154.5" fill="none" stroke="rgb(233,97,4)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="88.0" cy="181.0" r="17.4" fill="rgba(0,0,0,0.45)"/>
+<circle cx="86.0" cy="178.0" r="17.4" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="2"/>
+<line x1="86.0" y1="173.7" x2="86.0" y2="162.7" stroke="rgb(206,214,226)" stroke-width="2.6" stroke-linecap="round"/>
+<text x="86.0" y="212.7" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">TUNE</text>
+<text x="86.0" y="222.8" text-anchor="middle" font-family="monospace" font-size="10" fill="rgb(206,214,226)">0</text>
+<path d="M 159.4 194.6 A 23.5 23.5 0 1 1 192.6 194.6" fill="none" stroke="rgb(1,2,2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M 159.4 194.6 A 23.5 23.5 0 0 1 153.9 170.0" fill="none" stroke="rgb(233,97,4)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="178.0" cy="181.0" r="17.4" fill="rgba(0,0,0,0.45)"/>
+<circle cx="176.0" cy="178.0" r="17.4" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="2"/>
+<line x1="171.9" y1="176.5" x2="161.6" y2="172.8" stroke="rgb(206,214,226)" stroke-width="2.6" stroke-linecap="round"/>
+<text x="176.0" y="212.7" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">CUTOFF</text>
+<text x="176.0" y="222.8" text-anchor="middle" font-family="monospace" font-size="10" fill="rgb(206,214,226)">380Hz</text>
+<path d="M 249.4 194.6 A 23.5 23.5 0 1 1 282.6 194.6" fill="none" stroke="rgb(1,2,2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M 249.4 194.6 A 23.5 23.5 0 1 1 287.3 168.0" fill="none" stroke="rgb(233,97,4)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="268.0" cy="181.0" r="17.4" fill="rgba(0,0,0,0.45)"/>
+<circle cx="266.0" cy="178.0" r="17.4" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="2"/>
+<line x1="269.9" y1="176.2" x2="279.8" y2="171.5" stroke="rgb(206,214,226)" stroke-width="2.6" stroke-linecap="round"/>
+<text x="266.0" y="212.7" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">RESO</text>
+<text x="266.0" y="222.8" text-anchor="middle" font-family="monospace" font-size="10" fill="rgb(206,214,226)">74%</text>
+<path d="M 339.4 194.6 A 23.5 23.5 0 1 1 372.6 194.6" fill="none" stroke="rgb(1,2,2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M 339.4 194.6 A 23.5 23.5 0 0 1 364.7 156.1" fill="none" stroke="rgb(233,97,4)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="358.0" cy="181.0" r="17.4" fill="rgba(0,0,0,0.45)"/>
+<circle cx="356.0" cy="178.0" r="17.4" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="2"/>
+<line x1="357.6" y1="174.0" x2="361.6" y2="163.8" stroke="rgb(206,214,226)" stroke-width="2.6" stroke-linecap="round"/>
+<text x="356.0" y="212.7" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">ENV MOD</text>
+<text x="356.0" y="222.8" text-anchor="middle" font-family="monospace" font-size="10" fill="rgb(206,214,226)">58%</text>
+<path d="M 429.4 194.6 A 23.5 23.5 0 1 1 462.6 194.6" fill="none" stroke="rgb(1,2,2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M 429.4 194.6 A 23.5 23.5 0 0 1 427.0 164.2" fill="none" stroke="rgb(233,97,4)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="448.0" cy="181.0" r="17.4" fill="rgba(0,0,0,0.45)"/>
+<circle cx="446.0" cy="178.0" r="17.4" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="2"/>
+<line x1="442.5" y1="175.4" x2="433.6" y2="169.0" stroke="rgb(206,214,226)" stroke-width="2.6" stroke-linecap="round"/>
+<text x="446.0" y="212.7" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">DECAY</text>
+<text x="446.0" y="222.8" text-anchor="middle" font-family="monospace" font-size="10" fill="rgb(206,214,226)">220ms</text>
+<path d="M 519.4 194.6 A 23.5 23.5 0 1 1 552.6 194.6" fill="none" stroke="rgb(1,2,2)" stroke-width="4" stroke-linecap="round"/>
+<path d="M 519.4 194.6 A 23.5 23.5 0 1 1 558.8 172.2" fill="none" stroke="rgb(233,97,4)" stroke-width="4" stroke-linecap="round"/>
+<circle cx="538.0" cy="181.0" r="17.4" fill="rgba(0,0,0,0.45)"/>
+<circle cx="536.0" cy="178.0" r="17.4" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="2"/>
+<line x1="540.2" y1="176.9" x2="550.8" y2="174.2" stroke="rgb(206,214,226)" stroke-width="2.6" stroke-linecap="round"/>
+<text x="536.0" y="212.7" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">ACCENT</text>
+<text x="536.0" y="222.8" text-anchor="middle" font-family="monospace" font-size="10" fill="rgb(206,214,226)">78%</text>
+<line x1="646.0" y1="140.0" x2="646.0" y2="202.0" stroke="rgb(1,2,2)" stroke-width="6" stroke-linecap="round"/>
+<line x1="646.0" y1="202.0" x2="646.0" y2="157.4" stroke="rgb(233,97,4)" stroke-width="3.5" stroke-linecap="round"/>
+<rect x="632.0" y="150.4" width="28" height="14" rx="3" fill="rgb(6,8,10)" stroke="rgb(30,34,43)" stroke-width="1.5"/>
+<line x1="636.0" y1="157.4" x2="656.0" y2="157.4" stroke="rgb(206,214,226)" stroke-width="2"/>
+<text x="646.0" y="222.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">LEVEL</text>
+<rect x="690.0" y="207.3" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="201.2" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="195.0" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="188.8" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="182.7" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="176.5" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="170.3" width="16" height="3.2" rx="2" fill="rgb(15,171,45)"/>
+<rect x="690.0" y="164.2" width="16" height="3.2" rx="2" fill="rgb(233,128,8)"/>
+<rect x="690.0" y="158.0" width="16" height="3.2" rx="2" fill="rgb(233,128,8)"/>
+<rect x="690.0" y="151.8" width="16" height="3.2" rx="2" fill="rgb(1,2,2)"/>
+<rect x="690.0" y="145.7" width="16" height="3.2" rx="2" fill="rgb(1,2,2)"/>
+<rect x="690.0" y="139.5" width="16" height="3.2" rx="2" fill="rgb(1,2,2)"/>
+<text x="698.0" y="232.0" text-anchor="middle" font-family="monospace" font-size="11" font-weight="bold" fill="rgb(69,78,95)">VU</text>
+<rect x="18" y="244" width="884" height="104" rx="10" fill="rgb(2,2,3)" stroke="rgb(15,15,17)" stroke-width="1.5"/>
+<text x="36" y="268" font-family="monospace" font-size="12" font-weight="bold" fill="rgb(226,218,198)">TR-808 // RHYTHM COMPOSER (SENDS D/P/E/R)</text>
+<rect x="36.0" y="284" width="44" height="46" rx="4" fill="rgb(186,9,6)" stroke="rgb(18,18,20)"/>
+<rect x="50.0" y="291" width="16" height="5" rx="2" fill="rgb(255,30,20)"/>
+<rect x="88.0" y="284" width="44" height="46" rx="4" fill="rgb(186,9,6)" stroke="rgb(18,18,20)"/>
+<rect x="102.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="140.0" y="284" width="44" height="46" rx="4" fill="rgb(186,9,6)" stroke="rgb(18,18,20)"/>
+<rect x="154.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="192.0" y="284" width="44" height="46" rx="4" fill="rgb(186,9,6)" stroke="rgb(18,18,20)"/>
+<rect x="206.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="244.0" y="284" width="44" height="46" rx="4" fill="rgb(214,50,4)" stroke="rgb(18,18,20)"/>
+<rect x="258.0" y="291" width="16" height="5" rx="2" fill="rgb(255,30,20)"/>
+<rect x="296.0" y="284" width="44" height="46" rx="4" fill="rgb(214,50,4)" stroke="rgb(18,18,20)"/>
+<rect x="310.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="348.0" y="284" width="44" height="46" rx="4" fill="rgb(214,50,4)" stroke="rgb(18,18,20)"/>
+<rect x="362.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="400.0" y="284" width="44" height="46" rx="4" fill="rgb(214,50,4)" stroke="rgb(18,18,20)"/>
+<rect x="414.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="452.0" y="284" width="44" height="46" rx="4" fill="rgb(218,144,7)" stroke="rgb(18,18,20)"/>
+<rect x="466.0" y="291" width="16" height="5" rx="2" fill="rgb(255,30,20)"/>
+<rect x="504.0" y="284" width="44" height="46" rx="4" fill="rgb(218,144,7)" stroke="rgb(18,18,20)"/>
+<rect x="518.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="556.0" y="284" width="44" height="46" rx="4" fill="rgb(218,144,7)" stroke="rgb(18,18,20)"/>
+<rect x="570.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="608.0" y="284" width="44" height="46" rx="4" fill="rgb(218,144,7)" stroke="rgb(18,18,20)"/>
+<rect x="622.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="660.0" y="284" width="44" height="46" rx="4" fill="rgb(214,210,190)" stroke="rgb(18,18,20)"/>
+<rect x="674.0" y="291" width="16" height="5" rx="2" fill="rgb(255,30,20)"/>
+<rect x="712.0" y="284" width="44" height="46" rx="4" fill="rgb(214,210,190)" stroke="rgb(18,18,20)"/>
+<rect x="726.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="764.0" y="284" width="44" height="46" rx="4" fill="rgb(214,210,190)" stroke="rgb(18,18,20)"/>
+<rect x="778.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="816.0" y="284" width="44" height="46" rx="4" fill="rgb(214,210,190)" stroke="rgb(18,18,20)"/>
+<rect x="830.0" y="291" width="16" height="5" rx="2" fill="rgb(60,20,16)"/>
+<rect x="18" y="360" width="884" height="92" rx="10" fill="rgb(122,119,108)" stroke="rgb(38,37,31)" stroke-width="1.5"/>
+<text x="36" y="384" font-family="monospace" font-size="12" font-weight="bold" fill="rgb(3,3,3)">TR-909 // RHYTHM COMPOSER (CH/OH CHOKE)</text>
+<rect x="36.0" y="398" width="44" height="38" rx="4" fill="rgb(242,138,56)" stroke="rgb(86,84,78)"/>
+<rect x="88.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="140.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="192.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="244.0" y="398" width="44" height="38" rx="4" fill="rgb(242,138,56)" stroke="rgb(86,84,78)"/>
+<rect x="296.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="348.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="400.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="452.0" y="398" width="44" height="38" rx="4" fill="rgb(242,138,56)" stroke="rgb(86,84,78)"/>
+<rect x="504.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="556.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="608.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="660.0" y="398" width="44" height="38" rx="4" fill="rgb(242,138,56)" stroke="rgb(86,84,78)"/>
+<rect x="712.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="764.0" y="398" width="44" height="38" rx="4" fill="rgb(242,138,56)" stroke="rgb(86,84,78)"/>
+<rect x="816.0" y="398" width="44" height="38" rx="4" fill="rgb(216,213,204)" stroke="rgb(86,84,78)"/>
+<rect x="18" y="464" width="884" height="98" rx="10" fill="rgb(20,15,30)" stroke="rgb(78,52,104)" stroke-width="1.5"/>
+<text x="36" y="488" font-family="monospace" font-size="12" font-weight="bold" fill="rgb(244,114,182)">GLITCH FX // MASTER INSERT (13 LANES · RING BUFFER)</text>
+<rect x="36.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="84.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">STUTTER</text>
+<rect x="141.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="189.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">TAPE STOP</text>
+<rect x="246.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="294.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">REVERSO</text>
+<rect x="351.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="399.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">ESTIRAR</text>
+<rect x="456.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="504.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">LOFI</text>
+<rect x="561.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="609.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">DIST</text>
+<rect x="666.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="714.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">GATER</text>
+<rect x="771.0" y="502" width="96" height="42" rx="6" fill="rgb(30,22,40)" stroke="rgb(78,52,104)"/>
+<text x="819.0" y="527" text-anchor="middle" font-family="monospace" font-size="10" font-weight="bold" fill="rgb(245,208,254)">DELAY</text>
+</svg>

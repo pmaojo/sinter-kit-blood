@@ -1,19 +1,6 @@
 namespace sinter_logic
 
-/// Chord voicing quality for the Dub / Dubstep FM chord sequencer.
-@derive(Copy, Eq, std.Json)
-pub enum ChordQuality {
-    Minor,
-    Major,
-    Min7,
-    Maj7,
-    Sus2,
-    Sus4,
-    Dim,
-    Fifth,
-}
-
-/// One step in the Dub / Dubstep chord sequencer.
+/// One step in the Dub / Dubstep chord sequencer (reuses `ChordQuality` from `scales.blood`).
 @derive(Copy, Eq, std.Json)
 pub struct ChordStep {
     pub active: bool = true,
@@ -23,24 +10,14 @@ pub struct ChordStep {
     pub wobble_beats: u8 = 1,
 }
 
-/// Returns up to 4 MIDI note numbers for `step`, applying inversion octave lifts.
+/// Returns MIDI note numbers for `step`, applying inversion octave lifts.
 pub fn chord_notes(step: ChordStep) -> Vec<u8> {
-    let r = step.root_midi.to_i32()
-    let ivs: Vec<i32> = match step.quality {
-        .Minor => [0, 3, 7],
-        .Major => [0, 4, 7],
-        .Min7 => [0, 3, 7, 10],
-        .Maj7 => [0, 4, 7, 11],
-        .Sus2 => [0, 2, 7],
-        .Sus4 => [0, 5, 7],
-        .Dim => [0, 3, 6],
-        .Fifth => [0, 7, 12],
-    }
-    let out = Vec.with_capacity<u8>(ivs.len())
+    let base = build_chord(step.root_midi, step.quality)
+    let out = Vec.with_capacity<u8>(base.len())
     let inv = step.inversion.to_u64()
-    for i in 0..ivs.len() {
+    for i in 0..base.len() {
         let lift = if i < inv { 12 } else { 0 }
-        let note = r + ivs[i] + lift
+        let note = base[i].to_i32() + lift
         let clamped = if note < 12 { 12 } else if note > 120 { 120 } else { note }
         out.push(clamped.to_u8())
     }
@@ -65,7 +42,7 @@ pub fn ChordSequencer.dub_minor() -> ChordSequencer {
         ChordStep { active: true,  root_midi: 41u8, quality: .Min7,  inversion: 0u8, wobble_beats: 2u8 },
         ChordStep { active: true,  root_midi: 43u8, quality: .Sus4,  inversion: 0u8, wobble_beats: 1u8 },
         ChordStep { active: true,  root_midi: 43u8, quality: .Minor, inversion: 0u8, wobble_beats: 2u8 },
-        ChordStep { active: false, root_midi: 48u8, quality: .Fifth, inversion: 0u8, wobble_beats: 1u8 },
+        ChordStep { active: false, root_midi: 48u8, quality: .Dom7,  inversion: 0u8, wobble_beats: 1u8 },
     ]
     ChordSequencer { steps: move steps, cursor: 0u64, name: "Dub Minor" }
 }

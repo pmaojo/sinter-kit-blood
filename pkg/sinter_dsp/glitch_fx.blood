@@ -126,7 +126,7 @@ pub fn GlitchRack.reset(mut g: GlitchRack) {
 pub fn GlitchRack.set_lofi_bits(mut g: GlitchRack, bits: f32) {
     let b = audio.clamp_f32(bits, 2.0, 16.0)
     g.lofi_bits = b
-    g.lofi_levels = std.f64.powf(2.0, b.to_f64() - 1.0).to_f32()
+    g.lofi_levels = std.f64.pow(2.0, b.to_f64() - 1.0).to_f32()
 }
 
 fn quantize_sample(x: f32, levels: f32) -> f32 {

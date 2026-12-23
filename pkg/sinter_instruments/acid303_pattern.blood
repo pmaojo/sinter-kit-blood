@@ -13,7 +13,7 @@ pub fn AcidPattern.empty(name: str) -> AcidPattern {
     for _ in 0..16u64 {
         steps.push(AcidStep { active: false, note: 36u8, accent: false, slide: false })
     }
-    AcidPattern { steps: move steps, name: name }
+    AcidPattern { steps: move steps, name: name.clone() }
 }
 
 /// Factory classic acid bassline pattern for immediate RB-338 playback.
@@ -58,7 +58,7 @@ pub fn AcidPattern.duplicate(p: AcidPattern, new_name: str) -> AcidPattern {
     for i in 0..p.steps.len() {
         out.push(p.steps[i])
     }
-    AcidPattern { steps: move out, name: new_name }
+    AcidPattern { steps: move out, name: new_name.clone() }
 }
 
 /// Deterministic pseudo-random acid pattern generator seeded by `seed`.
@@ -66,10 +66,11 @@ pub fn AcidPattern.randomize(mut p: AcidPattern, seed: u64, base_note: u8) {
     let state: u64 = if seed == 0u64 { 0x3030_9090_8080_1337u64 } else { seed }
     let scale: Vec<u8> = [0, 3, 5, 7, 10, 12]
     for i in 0..p.steps.len() {
-        state = state * 6364136223846793005u64 + 1442695040888963407u64
-        let r1 = ((state >> 32) & 0xFFu64)
-        let r2 = ((state >> 40) & 0xFFu64)
-        let r3 = ((state >> 48) & 0xFFu64)
+        let next_s = ((state & 0x7FFFFFFFu64) * 1103515245u64 + 12345u64) & 0x7FFFFFFFu64
+        state = next_s
+        let r1 = (state >> 8) & 0xFFu64
+        let r2 = (state >> 16) & 0xFFu64
+        let r3 = (state >> 20) & 0xFFu64
         let degree = (r1 % 6u64)
         let raw_note = base_note.to_i32() + scale[degree].to_i32()
         let note = if raw_note > 72 { 72u8 } else { raw_note.to_u8() }
