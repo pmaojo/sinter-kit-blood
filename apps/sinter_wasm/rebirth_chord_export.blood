@@ -93,3 +93,76 @@ pub fn sinter_rebirth_chord_render(
     e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
     n.to_u32()
 }
+
+/// Renders a voiced chord using `Harmonizer`, `fold_voice_leading`, and `StrumEngine`
+/// so real strum staggering and smooth voice-leading happen inside Blood WASM.
+@export("sinter_rebirth_chord_render_vl")
+pub fn sinter_rebirth_chord_render_vl(
+    synth_mode: u32,
+    algo: u32,
+    raw_root: u32,
+    prev_root: u32,
+    voice_lead: u32,
+    strum_ms: f32,
+    chord_type_id: u32,
+    inversion_id: u32,
+    scale_id: u32,
+    scale_root_pc: u32,
+    scale_lock: u32,
+    fm_index: f32,
+    ratio: f32,
+    wobble_hz: f32,
+    cutoff: f32,
+    reso: f32,
+    level: f32,
+    sample_rate: f32,
+    mut out_l: [f32],
+    mut out_r: [f32],
+) -> u32 {
+    let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+    if n == 0u64 { return 0u32 }
+    for i in 0..n { out_l[i] = 0.0; out_r[i] = 0.0 }
+    let sr = if sample_rate > 1000.0 { sample_rate } else { 48000.0 }
+    let r = if raw_root > 100u32 { 48u8 } else { raw_root.to_u8() }
+    let pr = if prev_root > 100u32 { 48u8 } else { prev_root.to_u8() }
+
+    let h = sinter_logic.Harmonizer {
+        scale_lock: scale_lock != 0u32,
+        root_pc: (scale_root_pc % 12u32).to_u8(),
+        scale: scale_from_u32(scale_id),
+        chord_mode: chord_type_from_u32(chord_type_id),
+        inversion: inversion_from_u32(inversion_id),
+        strum_ms: if strum_ms > 0.0 { strum_ms.to_u32() } else { 0u32 },
+    }
+    let notes: [u8; 6] = [0u8; 6]
+    let vc = h.chord_into(r, mut notes)
+    if voice_lead != 0u32 {
+        let prev_notes: [u8; 6] = [0u8; 6]
+        let pvc = h.chord_into(pr, mut prev_notes)
+        sinter_logic.fold_voice_leading(prev_notes, pvc, mut notes, vc)
+    }
+
+    let se = sinter_logic.StrumEngine { direction: .Up, strum_ms: strum_ms, toggle_up: true }
+    let delays: [u32; 6] = [0u32; 6]
+    let _ = se.compute_offsets(vc, sr, mut delays)
+
+    let e = sinter_instruments.Dx7ChordSynth.new(6u64, sr)
+    e.mode = if synth_mode == 1u32 { .CzPhaseDist } else if synth_mode == 2u32 { .Wavetable } else if synth_mode == 3u32 { .WobbleSub } else { .Dx7Fm }
+    e.algo = if algo == 0u32 { .Algo1Stack } else if algo == 2u32 { .Algo16Bass } else if algo == 3u32 { .Algo32Additive } else { .Algo5DualPair }
+    e.fm_index = fm_index
+    e.ratio = ratio
+    e.wobble_hz = wobble_hz
+    e.cutoff = cutoff
+    e.reso = reso
+    e.level = level
+
+    let eid = sinter_protocol.EngineId.new(0u32)
+    let evs = Vec.with_capacity<sinter_protocol.EngineEvent>(vc)
+    for i in 0..vc {
+        let ev = sinter_protocol.EngineEvent.note_on(eid, delays[i], notes[i], 0.78)
+        evs.push(ev)
+    }
+    e.process_block(mut out_l, mut out_r, evs.view_of(), sr)
+    n.to_u32()
+}
+

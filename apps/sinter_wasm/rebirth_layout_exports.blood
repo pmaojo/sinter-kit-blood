@@ -86,3 +86,75 @@ pub fn sinter_ui_fader(
     c = push_cmd(mut cmds, mut cols, c, 6.0, cx - 8.5, ty, cx + 8.5, ty, 2.4, 0.0, accent_rgba)
     c.to_u32()
 }
+
+/// Hardware rotary knob with selectable `KnobModel` silhouette (ported from `pkg/sinter_ui/knob_models.blood`):
+///   0 = Skirted, 1 = KnurledAlu, 2 = ChickenHead, 3 = SmoothMatte.
+@export("sinter_ui_knob_model")
+pub fn sinter_ui_knob_model(
+    norm: f32,
+    size: f32,
+    model_id: u32,
+    accent_rgba: u32,
+    cap_rgba: u32,
+    track_rgba: u32,
+    text_rgba: u32,
+    mut cmds: [f32],
+    mut cols: [u32],
+) -> u32 {
+    let t = clamp01(norm)
+    let cx = size * 0.5
+    let cy = size * 0.5
+    let tick_in = size * 0.37
+    let tick_out = size * 0.455
+    let skirt_r = size * 0.335
+    let cap_r = size * 0.255
+    let start: f32 = 2.3561945
+    let sweep: f32 = 4.7123890
+    let cur = start + t * sweep
+
+    let c: u64 = 0u64
+    for i in 0..11u64 {
+        let f = i.to_f32() / 10.0
+        let ang = start + f * sweep
+        let lit = f <= t + 0.02
+        let tc = if lit { accent_rgba } else { track_rgba }
+        let lw = if (i % 5u64) == 0u64 { 1.6 } else { 1.0 }
+        let r_out = if (i % 5u64) == 0u64 { tick_out } else { tick_out - 0.8 }
+        c = push_cmd(mut cmds, mut cols, c, 6.0, cx + std.f32.cos(ang) * tick_in, cy + std.f32.sin(ang) * tick_in, cx + std.f32.cos(ang) * r_out, cy + std.f32.sin(ang) * r_out, lw, 0.0, tc)
+    }
+    c = push_cmd(mut cmds, mut cols, c, 3.0, cx + 1.4, cy + 2.4, skirt_r, 0.0, 0.0, 0.0, 0x00000078u32)
+
+    if model_id == 1u32 {
+        // KnurledAlu: brushed metallic outer ring + bright inner face
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, skirt_r, 0.0, 0.0, 0.0, 0x7A828EFFu32)
+        c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, skirt_r, 1.2, 0.0, 0.0, 0xFFFFFF38u32)
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, cap_r, 0.0, 0.0, 0.0, 0xB8BFC9FFu32)
+    } else if model_id == 2u32 {
+        // ChickenHead: prominent tapered pointer wing over inner hub
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, cap_r * 0.96, 0.0, 0.0, 0.0, cap_rgba)
+        c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, cap_r * 0.96, 1.1, 0.0, 0.0, 0xFFFFFF2Cu32)
+        let wx = cx + std.f32.cos(cur) * (skirt_r * 1.06)
+        let wy = cy + std.f32.sin(cur) * (skirt_r * 1.06)
+        c = push_cmd(mut cmds, mut cols, c, 6.0, cx, cy, wx, wy, 4.8, 0.0, cap_rgba)
+    } else if model_id == 3u32 {
+        // SmoothMatte: clean minimal soft-touch body
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, skirt_r * 0.94, 0.0, 0.0, 0.0, cap_rgba)
+        c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, skirt_r * 0.94, 0.9, 0.0, 0.0, 0xFFFFFF18u32)
+    } else {
+        // Skirted (default): dark beveled skirt + colored/dark cap
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, skirt_r, 0.0, 0.0, 0.0, 0x1A1B1FFFu32)
+        c = push_cmd(mut cmds, mut cols, c, 4.0, cx, cy, skirt_r, 1.0, 0.0, 0.0, 0xFFFFFF22u32)
+        c = push_cmd(mut cmds, mut cols, c, 3.0, cx, cy, cap_r, 0.0, 0.0, 0.0, cap_rgba)
+    }
+
+    // Specular sheen arc & high-contrast pointer line (top-left light)
+    c = push_cmd(mut cmds, mut cols, c, 5.0, cx, cy, cap_r * 0.80, 3.25, 4.65, 1.3, 0xFFFFFF44u32)
+    let px0 = cx + std.f32.cos(cur) * (cap_r * 0.18)
+    let py0 = cy + std.f32.sin(cur) * (cap_r * 0.18)
+    let px1 = cx + std.f32.cos(cur) * (skirt_r * 0.92)
+    let py1 = cy + std.f32.sin(cur) * (skirt_r * 0.92)
+    let ptr_col = if model_id == 1u32 { 0x16181CFFu32 } else { text_rgba }
+    c = push_cmd(mut cmds, mut cols, c, 6.0, px0, py0, px1, py1, 2.0, 0.0, ptr_col)
+    c.to_u32()
+}
+

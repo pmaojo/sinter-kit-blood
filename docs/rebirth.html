@@ -396,6 +396,7 @@
             <canvas id="needleVu" width="76" height="44"></canvas>
             <canvas id="needleVuR" width="76" height="44"></canvas>
           </div>
+          <div class="fx-row" id="eqKnobs"></div>
           <button class="fx-toggle comp-on" id="masterCompBtn">COMP ON</button>
         </div>
 
@@ -524,6 +525,7 @@
       playing: false, mode: 'PAT', bankIdx: 0, patIdx: 0, step: 0, bar: 1, bpm: 128, shuffle: 14, masterVol: 0.82,
       masterComp: true, pcfMode: 'LP', pcfFreq: 0.55, pcfQ: 0.45, pcfAmt: 0.7, pcfDec: 0.4,
       dlySteps: 3, dlyPan: 0.5, dlyFb: 0.42, distAmt: 0.35, distShape: 0.5, compRatio: 0.55, compThres: 0.5,
+      eqLow: 0, eqMid: 0, eqHigh: 0,
       sel808: 'BD', sel909: 'BD',
       tb: [
         { wave: 'saw', tune: 0, cutoff: 340, reso: 13.5, envMod: 3400, decay: 0.21, accent: 0.82, mix: mkMix(0.46, -0.15, 0.25, true, true, true) },
@@ -533,7 +535,7 @@
       u909: { kDec: 0.30, tone: 0.65, mix: mkMix(0.64, 0.0, 0.10, false, false, true), voices: mkDrumVoices(ROWS_909, 0.30, 0.65) },
       chord: {
         bankIdx: 0, synthMode: 0, algo: 1, scaleLock: true, scaleRoot: 0, scaleId: 1,
-        inversion: 4, fmIndex: 1.8, ratio: 2.0, wobbleHz: 2.13, cutoff: 1280, reso: 4.5, strumMs: 0,
+        inversion: 4, fmIndex: 1.8, ratio: 2.0, wobbleHz: 2.13, cutoff: 1280, reso: 4.5, strumMs: 18, voiceLead: true,
         mix: mkMix(0.24, 0.0, 0.45, false, false, true),
         steps: PROG_BANKS[0].chords.map((c) => ({ ...c })),
       },
@@ -576,7 +578,7 @@
         else if (op === 6) { c.strokeStyle = col; c.lineWidth = cmds[b+5] || 1.5; c.beginPath(); c.moveTo(cmds[b+1], cmds[b+2]); c.lineTo(cmds[b+3], cmds[b+4]); c.stroke(); }
       }
     }
-    function makeKnob({ label, size = 32, get, set, fmt, accent = '#ff6a28', cap = '#262930', light = false }) {
+    function makeKnob({ label, size = 32, get, set, fmt, accent = '#ff6a28', cap = '#262930', light = false, model = 0 }) {
       const w = document.createElement('div'); w.className = 'k-wrap';
       const cv = document.createElement('canvas'); cv.style.width = `${size}px`; cv.style.height = `${size}px`;
       const l = document.createElement('span'); l.className = 'k-lbl'; l.textContent = label;
@@ -586,7 +588,7 @@
         const n = Math.max(0, Math.min(1, get()));
         v.textContent = fmt ? fmt(n) : `${Math.round(n * 100)}`;
         if (!bloodReady) return;
-        const cnt = bloodEx.sinter_ui_knob(n, size, hexToRgba(accent), hexToRgba(cap), light ? 0x00000044 : 0x101216ff, 0xf8fafcff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
+        const cnt = bloodEx.sinter_ui_knob_model(n, size, model, hexToRgba(accent), hexToRgba(cap), light ? 0x00000044 : 0x101216ff, 0xf8fafcff, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS);
         execBloodDraw(cv, cnt, size, size);
       };
       knobDrawers.push(draw);
@@ -612,9 +614,9 @@
     const drawLed = (cv, on) => { if (bloodReady) execBloodDraw(cv, bloodEx.sinter_ui_led(on ? 1 : 0, 0xff3c24ff, cv.width, wCmds, UI_MAX_CMDS * 7, wCols, UI_MAX_CMDS)); };
 
     const DLY_CAP = 65536;
-    let wFxState = 0, wDlyBufL = 0, wDlyBufR = 0, wOutL = 0, wOutR = 0;
+    let wFxState = 0, wEqState = 0, wDlyBufL = 0, wDlyBufR = 0, wOutL = 0, wOutR = 0;
     let wDryL = 0, wDryR = 0, wDistL = 0, wDistR = 0, wPcfL = 0, wPcfR = 0, wDlyInL = 0, wDlyInR = 0, wCompL = 0, wCompR = 0;
-    let lastGrNorm = 0;
+    let lastGrNorm = 0, lastChordRoot = 48;
 
     async function ensureWasm() {
       if (bloodReady) return true;
@@ -622,10 +624,10 @@
       bloodLoading = (async () => {
         const badge = document.getElementById('wasmBadge');
         try {
-          const res = await fetch('sinter_engines.wasm');
+          const res = await fetch('sinter_engines.wasm?v=fx3', { cache: 'no-store' });
           const inst = await WebAssembly.instantiate(await res.arrayBuffer(), {});
           const ex = inst.instance.exports;
-          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_chord_render || !ex.sinter_rebirth_fx_process) {
+          if (!ex.sinter_rebirth_acid303_render || !ex.sinter_rebirth_chord_render_vl || !ex.sinter_rebirth_fx_process || !ex.sinter_rebirth_eq_process || !ex.sinter_ui_knob_model) {
             throw new Error('Missing exports');
           }
           bloodEx = ex;
@@ -634,6 +636,7 @@
           wCmds = ex.blood_alloc(UI_MAX_CMDS * 7 * 4, 4);
           wCols = ex.blood_alloc(UI_MAX_CMDS * 4, 4);
           wFxState = ex.blood_alloc(16 * 4, 4);
+          wEqState = ex.blood_alloc(12 * 4, 4);
           wDlyBufL = ex.blood_alloc(DLY_CAP * 4, 4);
           wDlyBufR = ex.blood_alloc(DLY_CAP * 4, 4);
           const bBytes = BLOCK_LEN * 4;
@@ -751,6 +754,10 @@
           wDryL, n, wDryR, n, wDistL, n, wDistR, n, wPcfL, n, wPcfR, n,
           wDlyInL, n, wDlyInR, n, wCompL, n, wCompR, n, wOutL, n, wOutR, n
         );
+        bloodEx.sinter_rebirth_eq_process(
+          ctx.sampleRate, state.eqLow, state.eqMid, state.eqHigh,
+          wEqState, 12, wOutL, n, wOutR, n
+        );
         const rv = getFxViews(n);
         outL.set(rv.outL);
         outR.set(rv.outR);
@@ -812,13 +819,17 @@
       const sr = ctx ? ctx.sampleRate : 44100;
       const len = 10240;
       const reso = Math.max(0.05, Math.min(0.92, cfg.reso / 16));
-      const key = `ch:${cfg.synthMode}:${cfg.algo}:${chStep.root}:${chStep.type}:${cfg.inversion}:${cfg.scaleId}:${cfg.scaleRoot}:${cfg.scaleLock?1:0}:${cfg.fmIndex.toFixed(1)}:${cfg.ratio.toFixed(1)}:${cfg.wobbleHz.toFixed(1)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.mix.level.toFixed(2)}`;
+      const prevRoot = lastChordRoot;
+      const vl = cfg.voiceLead ? 1 : 0;
+      const strum = Math.max(0, Math.min(80, cfg.strumMs || 0));
+      const key = `ch:${cfg.synthMode}:${cfg.algo}:${chStep.root}:${prevRoot}:${vl}:${strum.toFixed(0)}:${chStep.type}:${cfg.inversion}:${cfg.scaleId}:${cfg.scaleRoot}:${cfg.scaleLock?1:0}:${cfg.fmIndex.toFixed(1)}:${cfg.ratio.toFixed(1)}:${cfg.wobbleHz.toFixed(1)}:${cfg.cutoff|0}:${reso.toFixed(2)}:${cfg.mix.level.toFixed(2)}`;
       let pair = voiceCache.get(key);
       if (!pair) {
-        const got = bloodEx.sinter_rebirth_chord_render(cfg.synthMode, cfg.algo, chStep.root, chStep.type, cfg.inversion, cfg.scaleId, cfg.scaleRoot, cfg.scaleLock?1:0, cfg.fmIndex, cfg.ratio, cfg.wobbleHz, cfg.cutoff, reso, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
+        const got = bloodEx.sinter_rebirth_chord_render_vl(cfg.synthMode, cfg.algo, chStep.root, prevRoot, vl, strum, chStep.type, cfg.inversion, cfg.scaleId, cfg.scaleRoot, cfg.scaleLock?1:0, cfg.fmIndex, cfg.ratio, cfg.wobbleHz, cfg.cutoff, reso, cfg.mix.level, sr, wVoiceL, len, wVoiceR, len);
         if (got <= 0) return;
         pair = copyStereo(got); cachePut(key, pair);
       }
+      lastChordRoot = chStep.root;
       pushVoice(pair[0], pair[1], cfg.mix, null, startOff);
     }
 
@@ -904,12 +915,12 @@
       });
       const kr = document.createElement('div'); kr.className = 'knob-row';
       kr.append(
-        makeKnob({ label: 'TUNE', size: 36, get: () => (cfg.tune + 12) / 24, set: (n) => { cfg.tune = Math.round(n * 24 - 12); }, fmt: () => `${cfg.tune}`, light: true }),
-        makeKnob({ label: 'CUTOFF', size: 36, get: () => (cfg.cutoff - 80) / 2520, set: (n) => { cfg.cutoff = 80 + n * 2520; }, fmt: () => `${Math.round(cfg.cutoff)}`, light: true }),
-        makeKnob({ label: 'RESO', size: 36, get: () => cfg.reso / 18, set: (n) => { cfg.reso = n * 18; }, light: true }),
-        makeKnob({ label: 'ENV.MOD', size: 36, get: () => cfg.envMod / 5000, set: (n) => { cfg.envMod = n * 5000; }, light: true }),
-        makeKnob({ label: 'DECAY', size: 36, get: () => (cfg.decay - 0.06) / 0.54, set: (n) => { cfg.decay = 0.06 + n * 0.54; }, fmt: () => `${Math.round(cfg.decay*1000)}`, light: true }),
-        makeKnob({ label: 'ACCENT', size: 36, get: () => cfg.accent, set: (n) => { cfg.accent = n; }, light: true }),
+        makeKnob({ label: 'TUNE', size: 36, model: 1, get: () => (cfg.tune + 12) / 24, set: (n) => { cfg.tune = Math.round(n * 24 - 12); }, fmt: () => `${cfg.tune}`, light: true }),
+        makeKnob({ label: 'CUTOFF', size: 36, model: 1, get: () => (cfg.cutoff - 80) / 2520, set: (n) => { cfg.cutoff = 80 + n * 2520; }, fmt: () => `${Math.round(cfg.cutoff)}`, light: true }),
+        makeKnob({ label: 'RESO', size: 36, model: 1, get: () => cfg.reso / 18, set: (n) => { cfg.reso = n * 18; }, light: true }),
+        makeKnob({ label: 'ENV.MOD', size: 36, model: 1, get: () => cfg.envMod / 5000, set: (n) => { cfg.envMod = n * 5000; }, light: true }),
+        makeKnob({ label: 'DECAY', size: 36, model: 1, get: () => (cfg.decay - 0.06) / 0.54, set: (n) => { cfg.decay = 0.06 + n * 0.54; }, fmt: () => `${Math.round(cfg.decay*1000)}`, light: true }),
+        makeKnob({ label: 'ACCENT', size: 36, model: 1, get: () => cfg.accent, set: (n) => { cfg.accent = n; }, light: true }),
       );
       const tag = document.createElement('span'); tag.className = 'unit-badge'; tag.textContent = `TB-303 #${idx + 1}`;
       top.append(wf, kr, tag);
@@ -944,7 +955,7 @@
       rows.forEach((v) => {
         const vc = cfg.voices[v];
         const col = document.createElement('div'); col.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:2px;';
-        col.appendChild(makeKnob({ label: '', size: 26, get: () => vc.level, set: (n) => { vc.level = n; }, fmt: () => '', accent: acc, cap: is909 ? '#2c2b28' : '#7e1e18', light: is909 }));
+        col.appendChild(makeKnob({ label: '', size: 26, model: is909 ? 0 : 3, get: () => vc.level, set: (n) => { vc.level = n; }, fmt: () => '', accent: acc, cap: is909 ? '#2c2b28' : '#7e1e18', light: is909 }));
         const b = document.createElement('button');
         b.className = 'v-tab' + (selVoice === v ? ' on' : '');
         b.textContent = v;
@@ -955,8 +966,8 @@
       });
       const selEd = document.createElement('div'); selEd.style.cssText = 'display:flex;align-items:center;gap:6px;padding-left:8px;border-left:1px solid rgba(128,128,128,0.28);';
       selEd.append(
-        makeKnob({ label: `${selVoice} DEC`, size: 28, get: () => (vCfg.decay - 0.05) / 0.85, set: (n) => { vCfg.decay = 0.05 + n * 0.85; }, fmt: () => `${Math.round(vCfg.decay * 1000)}`, accent: acc, light: is909 }),
-        makeKnob({ label: `${selVoice} TONE`, size: 28, get: () => vCfg.tone, set: (n) => { vCfg.tone = n; }, accent: acc, light: is909 }),
+        makeKnob({ label: `${selVoice} DEC`, size: 28, model: is909 ? 0 : 3, get: () => (vCfg.decay - 0.05) / 0.85, set: (n) => { vCfg.decay = 0.05 + n * 0.85; }, fmt: () => `${Math.round(vCfg.decay * 1000)}`, accent: acc, light: is909 }),
+        makeKnob({ label: `${selVoice} TONE`, size: 28, model: is909 ? 0 : 3, get: () => vCfg.tone, set: (n) => { vCfg.tone = n; }, accent: acc, light: is909 }),
       );
       const mBtn = document.createElement('button'); mBtn.className = 'sq-btn' + (vCfg.mute ? ' red-on' : ''); mBtn.textContent = vCfg.mute ? 'MUTED' : 'MUTE';
       mBtn.onclick = () => { vCfg.mute = !vCfg.mute; renderDrum(id, is909, rows, cfg, data); };
@@ -999,22 +1010,26 @@
       };
       const slBtn = document.createElement('button'); slBtn.className = 'sq-btn' + (cfg.scaleLock ? ' play-on' : ''); slBtn.textContent = cfg.scaleLock ? 'SCALE LOCK: ON' : 'SCALE LOCK: OFF';
       slBtn.onclick = () => { cfg.scaleLock = !cfg.scaleLock; renderChordMachine(); };
+      const vlBtn = document.createElement('button'); vlBtn.className = 'sq-btn' + (cfg.voiceLead ? ' play-on' : ''); vlBtn.textContent = cfg.voiceLead ? 'VOICE LEAD: ON' : 'VOICE LEAD: OFF';
+      vlBtn.onclick = () => { cfg.voiceLead = !cfg.voiceLead; renderChordMachine(); };
       bar.append(
         Object.assign(document.createElement('span'), { className: 'unit-badge', textContent: 'CHORD MACHINE (RACKAI)' }),
         mkSel([['DX7 FM',0],['CZ PD',1],['WAVETABLE',2],['WOBBLE SUB',3]], cfg.synthMode, (v) => { cfg.synthMode = Number(v); }),
         mkSel([['STACK',0],['DUAL',1],['BASS',2],['ADD',3]], cfg.algo, (v) => { cfg.algo = Number(v); }),
         slBtn,
+        vlBtn,
         mkSel(NOTES.map((n, i) => [n, i]), cfg.scaleRoot, (v) => { cfg.scaleRoot = Number(v); }),
         mkSel(SCALES, cfg.scaleId, (v) => { cfg.scaleId = Number(v); }),
         mkSel(INVERSIONS, cfg.inversion, (v) => { cfg.inversion = Number(v); }),
       );
       const kr = document.createElement('div'); kr.className = 'knob-row';
       kr.append(
-        makeKnob({ label: 'FM IDX', size: 30, get: () => cfg.fmIndex / 6, set: (n) => { cfg.fmIndex = n * 6; }, accent: '#2ae0c6' }),
-        makeKnob({ label: 'RATIO', size: 30, get: () => (cfg.ratio - 0.5) / 5.5, set: (n) => { cfg.ratio = 0.5 + n * 5.5; }, accent: '#2ae0c6' }),
-        makeKnob({ label: 'WOBBLE', size: 30, get: () => (cfg.wobbleHz - 0.5) / 9.5, set: (n) => { cfg.wobbleHz = 0.5 + n * 9.5; }, accent: '#2ae0c6' }),
-        makeKnob({ label: 'CUTOFF', size: 30, get: () => (cfg.cutoff - 120) / 5880, set: (n) => { cfg.cutoff = 120 + n * 5880; }, fmt: () => `${Math.round(cfg.cutoff)}`, accent: '#2ae0c6' }),
-        makeKnob({ label: 'RESO', size: 30, get: () => cfg.reso / 14, set: (n) => { cfg.reso = n * 14; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'FM IDX', size: 30, model: 2, get: () => cfg.fmIndex / 6, set: (n) => { cfg.fmIndex = n * 6; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'RATIO', size: 30, model: 2, get: () => (cfg.ratio - 0.5) / 5.5, set: (n) => { cfg.ratio = 0.5 + n * 5.5; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'WOBBLE', size: 30, model: 2, get: () => (cfg.wobbleHz - 0.5) / 9.5, set: (n) => { cfg.wobbleHz = 0.5 + n * 9.5; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'CUTOFF', size: 30, model: 2, get: () => (cfg.cutoff - 120) / 5880, set: (n) => { cfg.cutoff = 120 + n * 5880; }, fmt: () => `${Math.round(cfg.cutoff)}`, accent: '#2ae0c6' }),
+        makeKnob({ label: 'RESO', size: 30, model: 2, get: () => cfg.reso / 14, set: (n) => { cfg.reso = n * 14; }, accent: '#2ae0c6' }),
+        makeKnob({ label: 'STRUM', size: 30, model: 2, get: () => cfg.strumMs / 60, set: (n) => { cfg.strumMs = Math.round(n * 60); }, fmt: () => `${cfg.strumMs}ms`, accent: '#2ae0c6' }),
       );
       const cg = document.createElement('div'); cg.className = 'chord-grid';
       cfg.steps.forEach((st, i) => {
@@ -1039,27 +1054,34 @@
     }
     function renderMasterControls() {
       makeFader(document.getElementById('masterFader'), () => state.masterVol, (n) => { state.masterVol = n; }, '#4fa832');
+      const eqk = document.getElementById('eqKnobs'); eqk.innerHTML = '';
+      const fmtDb = (n) => { const d = Math.round(n * 24 - 12); return `${d > 0 ? '+' : ''}${d}`; };
+      eqk.append(
+        makeKnob({ label: 'LOW', size: 28, model: 2, get: () => (state.eqLow + 12) / 24, set: (n) => { state.eqLow = n * 24 - 12; }, fmt: fmtDb, accent: '#4fa832' }),
+        makeKnob({ label: 'MID', size: 28, model: 2, get: () => (state.eqMid + 12) / 24, set: (n) => { state.eqMid = n * 24 - 12; }, fmt: fmtDb, accent: '#4fa832' }),
+        makeKnob({ label: 'HIGH', size: 28, model: 2, get: () => (state.eqHigh + 12) / 24, set: (n) => { state.eqHigh = n * 24 - 12; }, fmt: fmtDb, accent: '#4fa832' }),
+      );
       const pk = document.getElementById('pcfKnobs'); pk.innerHTML = '';
       pk.append(
-        makeKnob({ label: 'FREQ', size: 28, get: () => state.pcfFreq, set: (n) => { state.pcfFreq = n; }, accent: '#2aa7c4' }),
-        makeKnob({ label: 'Q', size: 28, get: () => state.pcfQ, set: (n) => { state.pcfQ = n; }, accent: '#2aa7c4' }),
-        makeKnob({ label: 'AMT', size: 28, get: () => state.pcfAmt, set: (n) => { state.pcfAmt = n; }, accent: '#2aa7c4' }),
-        makeKnob({ label: 'DEC', size: 28, get: () => state.pcfDec, set: (n) => { state.pcfDec = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'FREQ', size: 28, model: 2, get: () => state.pcfFreq, set: (n) => { state.pcfFreq = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'Q', size: 28, model: 2, get: () => state.pcfQ, set: (n) => { state.pcfQ = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'AMT', size: 28, model: 2, get: () => state.pcfAmt, set: (n) => { state.pcfAmt = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'DEC', size: 28, model: 2, get: () => state.pcfDec, set: (n) => { state.pcfDec = n; }, accent: '#2aa7c4' }),
       );
       const dk = document.getElementById('dlyKnobs'); dk.innerHTML = '';
       dk.append(
-        makeKnob({ label: 'PAN', size: 30, get: () => state.dlyPan, set: (n) => { state.dlyPan = n; }, accent: '#2aa7c4' }),
-        makeKnob({ label: 'F.BACK', size: 30, get: () => state.dlyFb, set: (n) => { state.dlyFb = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'PAN', size: 30, model: 2, get: () => state.dlyPan, set: (n) => { state.dlyPan = n; }, accent: '#2aa7c4' }),
+        makeKnob({ label: 'F.BACK', size: 30, model: 2, get: () => state.dlyFb, set: (n) => { state.dlyFb = n; }, accent: '#2aa7c4' }),
       );
       const stk = document.getElementById('distKnobs'); stk.innerHTML = '';
       stk.append(
-        makeKnob({ label: 'AMOUNT', size: 30, get: () => state.distAmt, set: (n) => { state.distAmt = n; }, accent: '#e03a2a' }),
-        makeKnob({ label: 'SHAPE', size: 30, get: () => state.distShape, set: (n) => { state.distShape = n; }, accent: '#e03a2a' }),
+        makeKnob({ label: 'AMOUNT', size: 30, model: 0, get: () => state.distAmt, set: (n) => { state.distAmt = n; }, accent: '#e03a2a' }),
+        makeKnob({ label: 'SHAPE', size: 30, model: 0, get: () => state.distShape, set: (n) => { state.distShape = n; }, accent: '#e03a2a' }),
       );
       const ck = document.getElementById('compKnobs'); ck.innerHTML = '';
       ck.append(
-        makeKnob({ label: 'RATIO', size: 30, get: () => state.compRatio, set: (n) => { state.compRatio = n; }, accent: '#f29d35' }),
-        makeKnob({ label: 'THRES', size: 30, get: () => state.compThres, set: (n) => { state.compThres = n; }, accent: '#f29d35' }),
+        makeKnob({ label: 'RATIO', size: 30, model: 0, get: () => state.compRatio, set: (n) => { state.compRatio = n; }, accent: '#f29d35' }),
+        makeKnob({ label: 'THRES', size: 30, model: 0, get: () => state.compThres, set: (n) => { state.compThres = n; }, accent: '#f29d35' }),
       );
     }
     function renderAll() {

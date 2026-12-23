@@ -159,3 +159,40 @@ pub fn sinter_rebirth_fx_process(
     state_f32[6] = wpos.to_f32()
     state_f32[5]
 }
+
+/// Persistent-state 3-band stereo mastering EQ over `sinter_dsp.ThreeBandEq`.
+/// `eq_state` layout (len >= 12): z1/z2 for low_l, low_r, mid_l, mid_r, high_l, high_r.
+@export("sinter_rebirth_eq_process")
+pub fn sinter_rebirth_eq_process(
+    sr: f32,
+    low_db: f32,
+    mid_db: f32,
+    high_db: f32,
+    mut eq_state: [f32],
+    mut buf_l: [f32],
+    mut buf_r: [f32],
+) -> u32 {
+    let n = if buf_l.len() < buf_r.len() { buf_l.len() } else { buf_r.len() }
+    if n == 0u64 || eq_state.len() < 12u64 { return 0u32 }
+    let eq = sinter_dsp.ThreeBandEq.new(if sr > 1000.0 { sr.to_f64() } else { 44100.0 })
+    eq.set_gains(low_db.to_f64(), mid_db.to_f64(), high_db.to_f64())
+    eq.low_l.z1 = eq_state[0].to_f64();  eq.low_l.z2 = eq_state[1].to_f64()
+    eq.low_r.z1 = eq_state[2].to_f64();  eq.low_r.z2 = eq_state[3].to_f64()
+    eq.mid_l.z1 = eq_state[4].to_f64();  eq.mid_l.z2 = eq_state[5].to_f64()
+    eq.mid_r.z1 = eq_state[6].to_f64();  eq.mid_r.z2 = eq_state[7].to_f64()
+    eq.high_l.z1 = eq_state[8].to_f64(); eq.high_l.z2 = eq_state[9].to_f64()
+    eq.high_r.z1 = eq_state[10].to_f64(); eq.high_r.z2 = eq_state[11].to_f64()
+    for i in 0..n {
+        let (ol, or) = eq.process_frame(buf_l[i], buf_r[i])
+        buf_l[i] = ol
+        buf_r[i] = or
+    }
+    eq_state[0] = eq.low_l.z1.to_f32();  eq_state[1] = eq.low_l.z2.to_f32()
+    eq_state[2] = eq.low_r.z1.to_f32();  eq_state[3] = eq.low_r.z2.to_f32()
+    eq_state[4] = eq.mid_l.z1.to_f32();  eq_state[5] = eq.mid_l.z2.to_f32()
+    eq_state[6] = eq.mid_r.z1.to_f32();  eq_state[7] = eq.mid_r.z2.to_f32()
+    eq_state[8] = eq.high_l.z1.to_f32(); eq_state[9] = eq.high_l.z2.to_f32()
+    eq_state[10] = eq.high_r.z1.to_f32(); eq_state[11] = eq.high_r.z2.to_f32()
+    n.to_u32()
+}
+
