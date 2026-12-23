@@ -1,0 +1,213 @@
+namespace sinter_instruments
+
+/// 8. Plucked Guitar: Karplus-Strong physical waveguide plucked string with damping.
+pub struct PluckedGuitarSynth {
+    pub ring: Vec<f32>,
+    pub delay_len: u64 = 200,
+    pub pos: u64 = 0,
+    pub active: bool = false,
+    pub energy: f32 = 0.0,
+    pub damping: f32 = 0.994,
+    pub level: f32 = 0.65,
+    pub rng_state: u64 = 0x1234_5678_9ABC_DEF1u64,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn PluckedGuitarSynth.new(sr: f32) -> PluckedGuitarSynth {
+    let cap: u64 = 2048u64
+    let ring = Vec.with_capacity<f32>(cap)
+    for _ in 0..cap { ring.push(0.0) }
+    PluckedGuitarSynth { ring: move ring, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for PluckedGuitarSynth {
+    fn prepare(mut e: PluckedGuitarSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: PluckedGuitarSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let hz = sinter_synth.midi_note_to_hz(note)
+                let len = (e.sr / hz).to_u64()
+                let clamped = if len < 16u64 { 16u64 } else if len >= e.ring.len() { e.ring.len() - 1u64 } else { len }
+                e.delay_len = clamped
+                e.pos = 0u64
+                for i in 0..clamped {
+                    e.ring[i] = audio.rng_bipolar(mut e.rng_state) * velocity
+                }
+                e.energy = 1.0
+                e.active = true
+            }
+            .NoteOff { .. } => { e.damping = 0.96 }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: PluckedGuitarSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], _sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        for s in 0..n {
+            if !e.active { continue }
+            let cur = e.pos
+            let next = (cur + 1u64) % e.delay_len
+            let sample = e.ring[cur]
+            let avg = 0.5 * (sample + e.ring[next]) * e.damping
+            e.ring[cur] = avg
+            e.pos = next
+            let a = if sample < 0.0 { -sample } else { sample }
+            e.energy = e.energy * 0.9995 + a * 0.0005
+            if e.energy < 0.00005 { e.active = false }
+            out_l[s] = out_l[s] + sample * e.level
+            out_r[s] = out_r[s] + sample * e.level
+        }
+    }
+    fn reset(mut e: PluckedGuitarSynth) {
+        e.active = false
+        e.energy = 0.0
+        e.damping = 0.994
+        for i in 0..e.ring.len() { e.ring[i] = 0.0 }
+    }
+    fn active_voices(e: PluckedGuitarSynth) -> u32 { if e.active { 1u32 } else { 0u32 } }
+    fn set_param(mut e: PluckedGuitarSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.damping = audio.clamp_f32(value, 0.90, 0.999) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: PluckedGuitarSynth) -> str { "PluckedGuitarSynth" }
+}
+
+/// 9. 4-Op FM Synth: 4-operator polyphonic FM synthesis (op4->op3->op2->op1 cascade).
+pub struct Fm4OpSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub mod_index: f32 = 1.6,
+    pub ratio2: f32 = 2.0,
+    pub ratio3: f32 = 3.0,
+    pub ratio4: f32 = 5.0,
+    pub level: f32 = 0.35,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn Fm4OpSynth.new(max_voices: u64, sr: f32) -> Fm4OpSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()) }
+    Fm4OpSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for Fm4OpSynth {
+    fn prepare(mut e: Fm4OpSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: Fm4OpSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => { let s = e.vm.allocate(note, velocity, 0); if s < e.envs.len() { e.envs[s].trigger() } }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() { if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release() } }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: Fm4OpSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ep = sinter_synth.EnvelopeParams { attack_s: 0.003, hold_s: 0.0, decay_s: 0.25, sustain: 0.6, release_s: 0.2 }
+        for s in 0..n {
+            let mix: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(ep, sr)
+                    if !e.envs[v].is_active() { e.vm.free_slot(v) } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note)
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let op4 = audio.fast_sin01(p * e.ratio4) * 0.12
+                        let op3 = audio.fast_sin01(p * e.ratio3 + op4) * 0.18
+                        let op2 = audio.fast_sin01(p * e.ratio2 + op3) * 0.25 * e.mod_index * amp
+                        let op1 = audio.fast_sin01(p + op2)
+                        e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                        mix = mix + op1 * amp * e.vm.voices[v].velocity * 0.25
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + mix * e.level
+            out_r[s] = out_r[s] + mix * e.level
+        }
+    }
+    fn reset(mut e: Fm4OpSynth) { e.vm.kill_all(); for i in 0..e.envs.len() { e.envs[i].reset() } }
+    fn active_voices(e: Fm4OpSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: Fm4OpSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.mod_index = audio.clamp_f32(value, 0.0, 6.0) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: Fm4OpSynth) -> str { "Fm4OpSynth" }
+}
+
+/// 10. Pocket Synth: 8-bit chiptune pulse + quantized triangle + bitcrusher.
+pub struct PocketSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub duty: f32 = 0.25,
+    pub crush_steps: f32 = 16.0,
+    pub level: f32 = 0.35,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn PocketSynth.new(max_voices: u64, sr: f32) -> PocketSynth {
+    let cap = if max_voices == 0u64 { 4u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()) }
+    PocketSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for PocketSynth {
+    fn prepare(mut e: PocketSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: PocketSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => { let s = e.vm.allocate(note, velocity, 0); if s < e.envs.len() { e.envs[s].trigger() } }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() { if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release() } }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: PocketSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ep = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: 0.08, sustain: 0.7, release_s: 0.05 }
+        for s in 0..n {
+            let mix: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(ep, sr)
+                    if !e.envs[v].is_active() { e.vm.free_slot(v) } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note)
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let pulse: f32 = if p < e.duty { 0.8 } else { -0.8 }
+                        let crushed = ((pulse * amp * e.crush_steps).to_i32()).to_f32() / e.crush_steps
+                        e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                        mix = mix + crushed * e.vm.voices[v].velocity * 0.25
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + mix * e.level
+            out_r[s] = out_r[s] + mix * e.level
+        }
+    }
+    fn reset(mut e: PocketSynth) { e.vm.kill_all(); for i in 0..e.envs.len() { e.envs[i].reset() } }
+    fn active_voices(e: PocketSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: PocketSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.duty = audio.clamp_f32(value, 0.05, 0.95) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: PocketSynth) -> str { "PocketSynth" }
+}

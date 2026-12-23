@@ -1,0 +1,272 @@
+namespace sinter_instruments
+
+/// 1. Poly VA Synth: polyphonic dual-detuned sawtooth + ZDF LadderFilter + AHDSR.
+pub struct PolyVaSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub env_p: sinter_synth.EnvelopeParams,
+    pub filt_l: audio.LadderFilter,
+    pub filt_r: audio.LadderFilter,
+    pub cutoff: f32 = 2400.0,
+    pub reso: f32 = 0.25,
+    pub detune: f32 = 0.006,
+    pub level: f32 = 0.35,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn PolyVaSynth.new(max_voices: u64, sr: f32) -> PolyVaSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()) }
+    PolyVaSynth {
+        vm: sinter_synth.VoiceManager.new(cap),
+        envs: move envs,
+        env_p: sinter_synth.EnvelopeParams { attack_s: 0.006, hold_s: 0.0, decay_s: 0.14, sustain: 0.7, release_s: 0.18 },
+        filt_l: audio.LadderFilter.new_at_sr(2400.0, 0.25, 1.1, sr),
+        filt_r: audio.LadderFilter.new_at_sr(2400.0, 0.25, 1.1, sr),
+        sr: sr,
+    }
+}
+
+impl sinter_synth.SynthEngine for PolyVaSynth {
+    fn prepare(mut e: PolyVaSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.reset()
+    }
+    fn handle_event(mut e: PolyVaSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let s = e.vm.allocate(note, velocity, 0)
+                if s < e.envs.len() { e.envs[s].trigger() }
+            }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() {
+                    if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release() }
+                }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: PolyVaSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        e.filt_l.set_params_at_sr(e.cutoff, e.reso, 1.1, sr)
+        e.filt_r.set_params_at_sr(e.cutoff, e.reso, 1.1, sr)
+        for s in 0..n {
+            let sl: f32 = 0.0
+            let sr_s: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(e.env_p, sr)
+                    if !e.envs[v].is_active() {
+                        e.vm.free_slot(v)
+                    } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note)
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let saw1 = 2.0 * p - 1.0
+                        let saw2 = 2.0 * audio.wrap01(p * (1.0 + e.detune)) - 1.0
+                        e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                        let g = amp * e.vm.voices[v].velocity * 0.22
+                        sl = sl + (saw1 * 0.7 + saw2 * 0.3) * g
+                        sr_s = sr_s + (saw1 * 0.3 + saw2 * 0.7) * g
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + e.filt_l.step(sl) * e.level
+            out_r[s] = out_r[s] + e.filt_r.step(sr_s) * e.level
+        }
+        e.filt_l.flush_denorm()
+        e.filt_r.flush_denorm()
+    }
+    fn reset(mut e: PolyVaSynth) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() { e.envs[i].reset() }
+        e.filt_l = audio.LadderFilter.new_at_sr(e.cutoff, e.reso, 1.1, e.sr)
+        e.filt_r = audio.LadderFilter.new_at_sr(e.cutoff, e.reso, 1.1, e.sr)
+    }
+    fn active_voices(e: PolyVaSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: PolyVaSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.cutoff = audio.clamp_f32(value, 40.0, 18000.0) }
+        else if id.raw == 2u32 { e.reso = audio.clamp_f32(value, 0.0, 0.95) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: PolyVaSynth) -> str { "PolyVaSynth" }
+}
+
+/// 2. Mono Acid 303: monophonic slide saw/square + resonant envelope-swept ladder filter.
+pub struct MonoAcidSynth {
+    pub active: bool = false,
+    pub note: u8 = 36,
+    pub velocity: f32 = 0.0,
+    pub phase: f32 = 0.0,
+    pub freq_smooth: sinter_synth.ParamSmoother,
+    pub amp_env: sinter_synth.Envelope = sinter_synth.Envelope {},
+    pub filt_env: sinter_synth.Envelope = sinter_synth.Envelope {},
+    pub filt: audio.LadderFilter,
+    pub cutoff: f32 = 420.0,
+    pub reso: f32 = 0.72,
+    pub env_mod: f32 = 3600.0,
+    pub level: f32 = 0.45,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn MonoAcidSynth.new(sr: f32) -> MonoAcidSynth {
+    MonoAcidSynth {
+        freq_smooth: sinter_synth.ParamSmoother.new(65.41, 18.0, sr),
+        filt: audio.LadderFilter.new_at_sr(420.0, 0.72, 1.8, sr),
+        sr: sr,
+    }
+}
+
+impl sinter_synth.SynthEngine for MonoAcidSynth {
+    fn prepare(mut e: MonoAcidSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.reset()
+    }
+    fn handle_event(mut e: MonoAcidSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let hz = sinter_synth.midi_note_to_hz(note)
+                if !e.active { e.freq_smooth.snap(hz) } else { e.freq_smooth.set_target(hz) }
+                e.note = note
+                e.velocity = velocity
+                e.active = true
+                e.amp_env.trigger()
+                e.filt_env.trigger()
+            }
+            .NoteOff { note } => {
+                if e.active && e.note == note { e.amp_env.release(); e.filt_env.release() }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: MonoAcidSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ap = sinter_synth.EnvelopeParams { attack_s: 0.002, hold_s: 0.0, decay_s: 0.16, sustain: 0.5, release_s: 0.06 }
+        let fp = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: 0.14, sustain: 0.05, release_s: 0.08 }
+        for s in 0..n {
+            if !e.active { continue }
+            let amp = e.amp_env.next_sample(ap, sr)
+            let fenv = e.filt_env.next_sample(fp, sr)
+            if !e.amp_env.is_active() { e.active = false; continue }
+            let hz = e.freq_smooth.next()
+            let saw = 2.0 * e.phase - 1.0
+            e.phase = audio.wrap01(e.phase + hz / sr)
+            let cut = audio.clamp_f32(e.cutoff + fenv * e.env_mod * e.velocity, 50.0, 16000.0)
+            e.filt.set_params_at_sr(cut, e.reso, 1.8, sr)
+            let sig = audio.tanh7(e.filt.step(saw * 0.65) * 1.6) * amp * e.level
+            out_l[s] = out_l[s] + sig
+            out_r[s] = out_r[s] + sig
+        }
+        e.filt.flush_denorm()
+    }
+    fn reset(mut e: MonoAcidSynth) {
+        e.active = false
+        e.amp_env.reset()
+        e.filt_env.reset()
+        e.filt = audio.LadderFilter.new_at_sr(e.cutoff, e.reso, 1.8, e.sr)
+    }
+    fn active_voices(e: MonoAcidSynth) -> u32 { if e.active { 1u32 } else { 0u32 } }
+    fn set_param(mut e: MonoAcidSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.cutoff = audio.clamp_f32(value, 40.0, 12000.0) }
+        else if id.raw == 2u32 { e.reso = audio.clamp_f32(value, 0.0, 0.96) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: MonoAcidSynth) -> str { "MonoAcidSynth" }
+}
+
+/// 3. Dubstep Wobble Synth: 4-lane SIMD unison + FM grit + audio-rate LFO wobble ZDF ladder.
+pub struct DubstepWobbleSynth {
+    pub active: bool = false,
+    pub note: u8 = 36,
+    pub velocity: f32 = 0.0,
+    pub uni_phases: simd<f32, 4>,
+    pub fm_phase: f32 = 0.0,
+    pub sub_phase: f32 = 0.0,
+    pub wob_phase: f32 = 0.0,
+    pub env: sinter_synth.Envelope = sinter_synth.Envelope {},
+    pub filt: audio.LadderFilter,
+    pub wobble_hz: f32 = 3.5,
+    pub cutoff: f32 = 1400.0,
+    pub reso: f32 = 0.74,
+    pub level: f32 = 0.42,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn DubstepWobbleSynth.new(sr: f32) -> DubstepWobbleSynth {
+    DubstepWobbleSynth {
+        uni_phases: std.simd.f32x4.from_array([0.0, 0.25, 0.5, 0.75]),
+        filt: audio.LadderFilter.new_at_sr(1400.0, 0.74, 2.2, sr),
+        sr: sr,
+    }
+}
+
+impl sinter_synth.SynthEngine for DubstepWobbleSynth {
+    fn prepare(mut e: DubstepWobbleSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }
+        e.reset()
+    }
+    fn handle_event(mut e: DubstepWobbleSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => { e.note = note; e.velocity = velocity; e.active = true; e.env.trigger() }
+            .NoteOff { note } => { if e.active && e.note == note { e.env.release() } }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: DubstepWobbleSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ep = sinter_synth.EnvelopeParams { attack_s: 0.004, hold_s: 0.0, decay_s: 0.1, sustain: 0.9, release_s: 0.12 }
+        let det = std.simd.f32x4.from_array([0.985, 0.995, 1.005, 1.015])
+        let c_two = std.simd.f32x4.splat(2.0)
+        let c_one = std.simd.f32x4.splat(1.0)
+        for s in 0..n {
+            if !e.active { continue }
+            let amp = e.env.next_sample(ep, sr)
+            if !e.env.is_active() { e.active = false; continue }
+            let hz = sinter_synth.midi_note_to_hz(e.note)
+            let fm = audio.fast_sin01(e.fm_phase) * 0.22
+            e.fm_phase = audio.wrap01(e.fm_phase + (hz * 2.0) / sr)
+            let sub = audio.fast_sin01(e.sub_phase) * 0.35
+            e.sub_phase = audio.wrap01(e.sub_phase + hz / sr)
+
+            let mod_p = audio.wrap01_x4(std.simd.f32x4.add(e.uni_phases, std.simd.f32x4.splat(fm)))
+            let saws = std.simd.f32x4.sub(std.simd.f32x4.mul(c_two, mod_p), c_one)
+            let inc = std.simd.f32x4.mul(std.simd.f32x4.splat(hz / sr), det)
+            e.uni_phases = audio.wrap01_x4(std.simd.f32x4.add(e.uni_phases, inc))
+            let osc = std.simd.f32x4.reduce_add(saws) * 0.18 + sub
+
+            let wob = 0.5 + 0.5 * audio.fast_sin01(e.wob_phase)
+            e.wob_phase = audio.wrap01(e.wob_phase + e.wobble_hz / sr)
+            e.filt.set_params_at_sr(audio.clamp_f32(140.0 + e.cutoff * wob * wob, 60.0, 14000.0), e.reso, 2.2, sr)
+            let sig = audio.tanh7(e.filt.step(osc) * 2.6) * amp * e.velocity * e.level
+            out_l[s] = out_l[s] + sig
+            out_r[s] = out_r[s] + sig
+        }
+        e.filt.flush_denorm()
+    }
+    fn reset(mut e: DubstepWobbleSynth) {
+        e.active = false
+        e.env.reset()
+        e.filt = audio.LadderFilter.new_at_sr(e.cutoff, e.reso, 2.2, e.sr)
+    }
+    fn active_voices(e: DubstepWobbleSynth) -> u32 { if e.active { 1u32 } else { 0u32 } }
+    fn set_param(mut e: DubstepWobbleSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.cutoff = audio.clamp_f32(value, 100.0, 14000.0) }
+        else if id.raw == 2u32 { e.reso = audio.clamp_f32(value, 0.0, 0.95) }
+        else if id.raw == 3u32 { e.wobble_hz = audio.clamp_f32(value, 0.2, 24.0) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: DubstepWobbleSynth) -> str { "DubstepWobbleSynth" }
+}

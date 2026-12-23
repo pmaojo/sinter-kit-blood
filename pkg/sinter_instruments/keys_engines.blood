@@ -1,0 +1,237 @@
+namespace sinter_instruments
+
+/// 4. Electric Piano: Rhodes/Wurlitzer FM tine + bell decay + stereo tremolo.
+pub struct ElectricPianoSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub bell_envs: Vec<sinter_synth.Envelope>,
+    pub trem_phase: f32 = 0.0,
+    pub tine_amt: f32 = 0.45,
+    pub trem_depth: f32 = 0.35,
+    pub level: f32 = 0.4,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn ElectricPianoSynth.new(max_voices: u64, sr: f32) -> ElectricPianoSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    let bells = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()); bells.push(sinter_synth.Envelope.new()) }
+    ElectricPianoSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, bell_envs: move bells, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for ElectricPianoSynth {
+    fn prepare(mut e: ElectricPianoSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: ElectricPianoSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let s = e.vm.allocate(note, velocity, 0)
+                if s < e.envs.len() { e.envs[s].trigger(); e.bell_envs[s].trigger() }
+            }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() {
+                    if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release(); e.bell_envs[i].release() }
+                }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: ElectricPianoSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ap = sinter_synth.EnvelopeParams { attack_s: 0.002, hold_s: 0.0, decay_s: 0.9, sustain: 0.25, release_s: 0.22 }
+        let bp = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: 0.14, sustain: 0.0, release_s: 0.05 }
+        for s in 0..n {
+            let trem = audio.fast_sin01(e.trem_phase) * e.trem_depth
+            e.trem_phase = audio.wrap01(e.trem_phase + 4.8 / sr)
+            let mix: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(ap, sr)
+                    let bell = e.bell_envs[v].next_sample(bp, sr)
+                    if !e.envs[v].is_active() { e.vm.free_slot(v) } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note)
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let mod_sig = audio.fast_sin01(p * 14.0) * bell * e.tine_amt * e.vm.voices[v].velocity
+                        let sig = audio.fast_sin01(p + mod_sig * 0.15) + audio.fast_sin01(p * 2.0) * 0.18
+                        e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                        mix = mix + sig * amp * e.vm.voices[v].velocity * 0.25
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + mix * (1.0 + trem) * e.level
+            out_r[s] = out_r[s] + mix * (1.0 - trem) * e.level
+        }
+    }
+    fn reset(mut e: ElectricPianoSynth) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() { e.envs[i].reset(); e.bell_envs[i].reset() }
+    }
+    fn active_voices(e: ElectricPianoSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: ElectricPianoSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.tine_amt = audio.clamp_f32(value, 0.0, 1.0) }
+        else if id.raw == 2u32 { e.trem_depth = audio.clamp_f32(value, 0.0, 0.8) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: ElectricPianoSynth) -> str { "ElectricPianoSynth" }
+}
+
+/// 5. Drawbar Organ: 9 Hammond tonewheel drawbars + rotary speaker AM/pan.
+pub struct DrawbarOrganSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub drawbars: Vec<f32>,
+    pub rotary_phase: f32 = 0.0,
+    pub level: f32 = 0.35,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn DrawbarOrganSynth.new(max_voices: u64, sr: f32) -> DrawbarOrganSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()) }
+    let bars: Vec<f32> = [0.8, 0.6, 1.0, 0.7, 0.3, 0.5, 0.2, 0.2, 0.4]
+    DrawbarOrganSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, drawbars: move bars, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for DrawbarOrganSynth {
+    fn prepare(mut e: DrawbarOrganSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: DrawbarOrganSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => { let s = e.vm.allocate(note, velocity, 0); if s < e.envs.len() { e.envs[s].trigger() } }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() { if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release() } }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: DrawbarOrganSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ep = sinter_synth.EnvelopeParams { attack_s: 0.002, hold_s: 0.0, decay_s: 0.01, sustain: 1.0, release_s: 0.02 }
+        let ratios: Vec<f32> = [0.5, 1.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0]
+        for s in 0..n {
+            let rot = audio.fast_sin01(e.rotary_phase) * 0.25
+            e.rotary_phase = audio.wrap01(e.rotary_phase + 5.8 / sr)
+            let mix: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(ep, sr)
+                    if !e.envs[v].is_active() { e.vm.free_slot(v) } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note)
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let acc: f32 = 0.0
+                        for d in 0..9u64 { acc = acc + audio.fast_sin01(p * ratios[d]) * e.drawbars[d] }
+                        e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                        mix = mix + acc * amp * 0.06
+                    }
+                }
+            }
+            let sat = audio.tanh7(mix * 1.4) * e.level
+            out_l[s] = out_l[s] + sat * (1.0 + rot)
+            out_r[s] = out_r[s] + sat * (1.0 - rot)
+        }
+    }
+    fn reset(mut e: DrawbarOrganSynth) { e.vm.kill_all(); for i in 0..e.envs.len() { e.envs[i].reset() } }
+    fn active_voices(e: DrawbarOrganSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: DrawbarOrganSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: DrawbarOrganSynth) -> str { "DrawbarOrganSynth" }
+}
+
+/// 6. String Machine + 7. Tape Keys (shared warm harmonic/drift architecture, selectable mode).
+pub struct EnsembleKeysSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub drift_phase: f32 = 0.0,
+    pub tape_mode: bool = false,
+    pub level: f32 = 0.35,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn EnsembleKeysSynth.string_machine(max_voices: u64, sr: f32) -> EnsembleKeysSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()) }
+    EnsembleKeysSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, tape_mode: false, sr: sr }
+}
+
+pub fn EnsembleKeysSynth.tape_keys(max_voices: u64, sr: f32) -> EnsembleKeysSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()) }
+    EnsembleKeysSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, tape_mode: true, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for EnsembleKeysSynth {
+    fn prepare(mut e: EnsembleKeysSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: EnsembleKeysSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => { let s = e.vm.allocate(note, velocity, 0); if s < e.envs.len() { e.envs[s].trigger() } }
+            .NoteOff { note } => {
+                e.vm.release_note(note)
+                for i in 0..e.vm.voices.len() { if e.vm.voices[i].note == note && i < e.envs.len() { e.envs[i].release() } }
+            }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: EnsembleKeysSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let ep = if e.tape_mode {
+            sinter_synth.EnvelopeParams { attack_s: 0.015, hold_s: 0.0, decay_s: 0.3, sustain: 0.75, release_s: 0.25 }
+        } else {
+            sinter_synth.EnvelopeParams { attack_s: 0.04, hold_s: 0.0, decay_s: 0.2, sustain: 0.85, release_s: 0.45 }
+        }
+        for s in 0..n {
+            let wow = audio.fast_sin01(e.drift_phase) * (if e.tape_mode { 0.008 } else { 0.004 })
+            e.drift_phase = audio.wrap01(e.drift_phase + (if e.tape_mode { 1.1 } else { 5.2 }) / sr)
+            let sl: f32 = 0.0
+            let sr_s: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let amp = e.envs[v].next_sample(ep, sr)
+                    if !e.envs[v].is_active() { e.vm.free_slot(v) } else {
+                        let hz = sinter_synth.midi_note_to_hz(e.vm.voices[v].note) * (1.0 + wow)
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let sig = if e.tape_mode {
+                            audio.tanh7((audio.fast_sin01(p) + audio.fast_sin01(p * 2.0) * 0.35 + audio.fast_sin01(p * 3.0) * 0.15) * 1.2)
+                        } else {
+                            (2.0 * p - 1.0) * 0.5 + (2.0 * audio.wrap01(p * 2.0) - 1.0) * 0.25
+                        }
+                        e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                        let g = amp * e.vm.voices[v].velocity * 0.22
+                        sl = sl + sig * g * (1.0 + wow * 20.0)
+                        sr_s = sr_s + sig * g * (1.0 - wow * 20.0)
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + sl * e.level
+            out_r[s] = out_r[s] + sr_s * e.level
+        }
+    }
+    fn reset(mut e: EnsembleKeysSynth) { e.vm.kill_all(); for i in 0..e.envs.len() { e.envs[i].reset() } }
+    fn active_voices(e: EnsembleKeysSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: EnsembleKeysSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(e: EnsembleKeysSynth) -> str { if e.tape_mode { "TapeKeysSynth" } else { "StringMachineSynth" } }
+}

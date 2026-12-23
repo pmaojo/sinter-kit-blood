@@ -1,0 +1,48 @@
+namespace sinter_instruments
+
+test "all 12 Sinter Kit instrument engines pass SynthEngine contract harness" {
+    let va = PolyVaSynth.new(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut va, 48000.0)
+
+    let acid = MonoAcidSynth.new(48000.0)
+    sinter_synth.assert_engine_contract(mut acid, 48000.0)
+
+    let dub = DubstepWobbleSynth.new(48000.0)
+    sinter_synth.assert_engine_contract(mut dub, 48000.0)
+
+    let ep = ElectricPianoSynth.new(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut ep, 48000.0)
+
+    let organ = DrawbarOrganSynth.new(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut organ, 48000.0)
+
+    let strings = EnsembleKeysSynth.string_machine(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut strings, 48000.0)
+
+    let tape = EnsembleKeysSynth.tape_keys(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut tape, 48000.0)
+
+    let guitar = PluckedGuitarSynth.new(48000.0)
+    sinter_synth.assert_engine_contract(mut guitar, 48000.0)
+
+    let fm = Fm4OpSynth.new(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut fm, 48000.0)
+
+    let pocket = PocketSynth.new(4u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut pocket, 48000.0)
+
+    let drums = DrumSynth.new(8u64, 48000.0)
+    sinter_synth.assert_engine_contract(mut drums, 48000.0)
+
+    let sampler = SliceSamplerSynth.new_with_builtin_loop()
+    sinter_synth.assert_engine_contract(mut sampler, 48000.0)
+}
+
+test "DrumSynth open hi-hat is choked by closed hi-hat" {
+    let drums = DrumSynth.new(4u64, 48000.0)
+    let eid = sinter_protocol.EngineId.new(0)
+    drums.handle_event(sinter_protocol.EngineEvent.note_on(eid, 0, 46u8, 0.9))
+    drums.handle_event(sinter_protocol.EngineEvent.note_on(eid, 0, 42u8, 0.9))
+    assert drums.vm.voices[0].state == .Releasing
+    assert drums.vm.voices[1].state == .Active
+}

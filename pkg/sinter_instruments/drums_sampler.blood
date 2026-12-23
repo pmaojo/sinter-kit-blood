@@ -1,0 +1,170 @@
+namespace sinter_instruments
+
+/// 11. Drum Synth: analog kick (pitch drop), snare (body + noise), closed/open hi-hat (choke group 1), clap.
+pub struct DrumSynth {
+    pub vm: sinter_synth.VoiceManager,
+    pub envs: Vec<sinter_synth.Envelope>,
+    pub pitch_envs: Vec<sinter_synth.Envelope>,
+    pub rng_state: u64 = 0xCAFE_BABE_1337_0001u64,
+    pub level: f32 = 0.55,
+    pub sr: f32 = 48000.0,
+}
+
+pub fn DrumSynth.new(max_voices: u64, sr: f32) -> DrumSynth {
+    let cap = if max_voices == 0u64 { 8u64 } else { max_voices }
+    let envs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    let penvs = Vec.with_capacity<sinter_synth.Envelope>(cap)
+    for _ in 0..cap { envs.push(sinter_synth.Envelope.new()); penvs.push(sinter_synth.Envelope.new()) }
+    DrumSynth { vm: sinter_synth.VoiceManager.new(cap), envs: move envs, pitch_envs: move penvs, sr: sr }
+}
+
+impl sinter_synth.SynthEngine for DrumSynth {
+    fn prepare(mut e: DrumSynth, sample_rate: f32, _max_block_size: u64) {
+        e.sr = if sample_rate > 1.0 { sample_rate } else { 48000.0 }; e.reset()
+    }
+    fn handle_event(mut e: DrumSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                // Closed hat (42) and open hat (46) share choke group 1.
+                let choke: u8 = if note == 42u8 || note == 46u8 { 1u8 } else { 0u8 }
+                let s = e.vm.allocate(note, velocity, choke)
+                if s < e.envs.len() { e.envs[s].trigger(); e.pitch_envs[s].trigger() }
+                if choke == 1u8 {
+                    for i in 0..e.vm.voices.len() {
+                        if i != s && e.vm.voices[i].choke_group == 1u8 && i < e.envs.len() {
+                            e.envs[i].release()
+                        }
+                    }
+                }
+            }
+            .NoteOff { .. } => {}
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: DrumSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let sr = if sample_rate > 1.0 { sample_rate } else { e.sr }
+        let pp = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: 0.035, sustain: 0.0, release_s: 0.01 }
+        for s in 0..n {
+            let mix: f32 = 0.0
+            for v in 0..e.vm.voices.len() {
+                if e.vm.voices[v].is_sounding() && v < e.envs.len() {
+                    let note = e.vm.voices[v].note
+                    let decay = if note == 42u8 { 0.04 } else if note == 46u8 { 0.28 } else { 0.18 }
+                    let ep = sinter_synth.EnvelopeParams { attack_s: 0.001, hold_s: 0.0, decay_s: decay, sustain: 0.0, release_s: 0.02 }
+                    let amp = e.envs[v].next_sample(ep, sr)
+                    let penv = e.pitch_envs[v].next_sample(pp, sr)
+                    if !e.envs[v].is_active() || (e.envs[v].stage == .Sustain && amp <= 0.0001) {
+                        e.envs[v].reset()
+                        e.vm.free_slot(v)
+                    } else {
+                        let p = e.vm.voices[v].phase.to_f32()
+                        let noise = audio.rng_bipolar(mut e.rng_state)
+                        let sig: f32 = if note == 36u8 || note == 60u8 {
+                            // Kick: sine pitch drop 160 Hz -> 48 Hz
+                            let hz = 48.0 + 115.0 * penv
+                            e.vm.voices[v].phase = audio.wrap01(p + hz / sr).to_f64()
+                            audio.tanh7(audio.fast_sin01(p) * 1.6)
+                        } else if note == 38u8 {
+                            // Snare: 190 Hz body + white noise burst
+                            e.vm.voices[v].phase = audio.wrap01(p + 190.0 / sr).to_f64()
+                            audio.fast_sin01(p) * 0.45 + noise * 0.55
+                        } else {
+                            // Metallic hat/clap
+                            e.vm.voices[v].phase = audio.wrap01(p + 620.0 / sr).to_f64()
+                            noise * 0.7 + audio.fast_sin01(p * 3.7) * 0.3
+                        }
+                        mix = mix + sig * amp * e.vm.voices[v].velocity * 0.5
+                    }
+                }
+            }
+            out_l[s] = out_l[s] + mix * e.level
+            out_r[s] = out_r[s] + mix * e.level
+        }
+    }
+    fn reset(mut e: DrumSynth) {
+        e.vm.kill_all()
+        for i in 0..e.envs.len() { e.envs[i].reset(); e.pitch_envs[i].reset() }
+    }
+    fn active_voices(e: DrumSynth) -> u32 { e.vm.active_count() }
+    fn set_param(mut e: DrumSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: DrumSynth) -> str { "DrumSynth" }
+}
+
+/// 12. Slice Sampler: plays preloaded sample buffer divided into 16 equal slices mapped across notes.
+pub struct SliceSamplerSynth {
+    pub sample: Vec<f32>,
+    pub num_slices: u64 = 16,
+    pub active: bool = false,
+    pub play_pos: f32 = 0.0,
+    pub slice_end: u64 = 0,
+    pub velocity: f32 = 0.0,
+    pub pitch_ratio: f32 = 1.0,
+    pub level: f32 = 0.6,
+}
+
+/// Constructs a `SliceSamplerSynth` preloaded with a built-in harmonic test waveform (16 slices).
+pub fn SliceSamplerSynth.new_with_builtin_loop() -> SliceSamplerSynth {
+    let total: u64 = 16384u64
+    let buf = Vec.with_capacity<f32>(total)
+    for i in 0..total {
+        let t = i.to_f32() / 48000.0
+        let s = audio.fast_sin01(t * 220.0) * 0.6 + audio.fast_sin01(t * 440.0) * 0.3
+        buf.push(s)
+    }
+    SliceSamplerSynth { sample: move buf }
+}
+
+impl sinter_synth.SynthEngine for SliceSamplerSynth {
+    fn prepare(mut e: SliceSamplerSynth, _sample_rate: f32, _max_block_size: u64) { e.reset() }
+    fn handle_event(mut e: SliceSamplerSynth, ev: sinter_protocol.EngineEvent) {
+        match ev.kind {
+            .NoteOn { note, velocity } => {
+                let len = e.sample.len()
+                if len == 0u64 { return }
+                let slice_idx = note.to_u64() % e.num_slices
+                let start = (slice_idx * len) / e.num_slices
+                let end = ((slice_idx + 1u64) * len) / e.num_slices
+                e.play_pos = start.to_f32()
+                e.slice_end = end
+                e.velocity = velocity
+                e.active = true
+            }
+            .NoteOff { .. } => { e.active = false }
+            .ParamSet { param, value } => e.set_param(param, value),
+            .AllNotesOff => e.reset(),
+            _ => {}
+        }
+    }
+    fn process_block(mut e: SliceSamplerSynth, mut out_l: [f32], mut out_r: [f32], events: [sinter_protocol.EngineEvent], _sample_rate: f32) {
+        for k in 0..events.len() { e.handle_event(events[k]) }
+        let n = if out_l.len() < out_r.len() { out_l.len() } else { out_r.len() }
+        let len = e.sample.len()
+        for s in 0..n {
+            if !e.active || len == 0u64 { continue }
+            let idx = e.play_pos.to_u64()
+            if idx >= e.slice_end || idx + 1u64 >= len {
+                e.active = false
+                continue
+            }
+            let frac = e.play_pos - idx.to_f32()
+            let v = e.sample[idx] * (1.0 - frac) + e.sample[idx + 1u64] * frac
+            let sig = v * e.velocity * e.level
+            out_l[s] = out_l[s] + sig
+            out_r[s] = out_r[s] + sig
+            e.play_pos = e.play_pos + e.pitch_ratio
+        }
+    }
+    fn reset(mut e: SliceSamplerSynth) { e.active = false; e.play_pos = 0.0 }
+    fn active_voices(e: SliceSamplerSynth) -> u32 { if e.active { 1u32 } else { 0u32 } }
+    fn set_param(mut e: SliceSamplerSynth, id: sinter_protocol.ParamId, value: f32) {
+        if id.raw == 1u32 { e.pitch_ratio = audio.clamp_f32(value, 0.25, 4.0) }
+        else if id.raw == 5u32 { e.level = audio.clamp_f32(value, 0.0, 1.0) }
+    }
+    fn name(_e: SliceSamplerSynth) -> str { "SliceSamplerSynth" }
+}

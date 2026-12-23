@@ -1,0 +1,24 @@
+/// `sinter_instruments`: all 12 built-in Sinter Kit `SynthEngine` implementations
+/// in 100% pure Blood (zero-alloc RT audio over `sinter_synth`, `sinter_dsp`, and `audio`).
+Package {
+    name: "sinter_instruments"
+    caps: [.Fs]
+    deps: [
+        Dep { name: "sinter_protocol" },
+        Dep { name: "sinter_synth", caps: [.Fs] },
+        Dep { name: "sinter_dsp", caps: [.Fs] },
+        Dep { name: "audio", source: .Blood, caps: [.Fs] },
+    ]
+    batches: [
+        Batch {
+            name: "sinter_instruments"
+            include: ["pkg/sinter_instruments/*.blood"]
+            exclude: ["pkg/sinter_instruments/*_tests.blood"]
+        }
+        Batch {
+            name: "tests"
+            marks: [.Test, .Leaf]
+            include: ["pkg/sinter_instruments/*_tests.blood"]
+        }
+    ]
+}
